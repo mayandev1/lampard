@@ -1,0 +1,24 @@
+[package]
+name = "lampard"
+version = "0.1.0"
+edition = "2024"
+description = "Relatórios financeiros locais e privados no terminal (CLI e TUI)"
+license = "MIT"
+repository = "https://github.com/mayandev1/lampard"
+readme = "README.md"
+keywords = ["finance", "cli", "tui", "sqlite", "reports"]
+categories = ["command-line-utilities", "finance"]
+# Evita publicar no crates.io por engano antes da primeira versão estável.
+publish = false
+
+[dependencies]
+# Vazio de propósito: cada dependência entra na sua etapa, com justificativa.
+
+[lints.rust]
+# O Lampard não precisa de código inseguro.
+unsafe_code = "forbid"
+
+[lints.clippy]
+# Valores monetários nunca devem usar f32/f64. Exceções legítimas
+# (ex.: porcentagens em gráficos da TUI) usam #[allow] com comentário.
+float_arithmetic = "warn"
