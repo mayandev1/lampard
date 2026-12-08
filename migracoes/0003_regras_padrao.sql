@@ -3,7 +3,9 @@
 -- As palavras são comparadas sem acentos e sem diferenciar maiúsculas, e só
 -- valem como palavra inteira ("gas" não casa com "gastos"). Em empate,
 -- vence a maior prioridade e, depois, a palavra mais longa
--- ("mercado livre" vence "mercado").
+-- ("mercado livre" vence "mercado"). Nomes de empresas recebem prioridade 1,
+-- por serem mais específicos que palavras genéricas
+-- ("Netflix Assinatura" é Lazer, não Serviços).
 
 CREATE TEMP TABLE regras_iniciais (categoria TEXT, tipo TEXT, palavra TEXT);
 
@@ -89,5 +91,9 @@ INSERT INTO regras_categorizacao (categoria_id, palavra_chave)
 SELECT c.id, r.palavra
   FROM regras_iniciais r
   JOIN categorias c ON c.nome = r.categoria AND c.tipo = r.tipo;
+
+UPDATE regras_categorizacao
+   SET prioridade = 1
+ WHERE palavra_chave IN ('ifood', 'uber', '99', 'netflix', 'spotify', 'amazon', 'mercado livre');
 
 DROP TABLE regras_iniciais;
