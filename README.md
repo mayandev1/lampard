@@ -9,8 +9,8 @@
 
 ---
 
-> ⚠️ **Early development.** Lampard is being built step by step and is not usable yet.
-> The features below describe the planned scope of the first release.
+> ⚠️ **Early development.** The command-line interface (CLI) already works; the
+> interactive terminal interface (TUI) is in progress. Expect breaking changes until v0.1.0.
 
 ## About
 
@@ -26,7 +26,7 @@ It offers two ways to work:
 The project is developed with Brazilian users in mind (e.g. `R$ 1.250,50` amounts),
 so **the source code, commands and messages are written in Brazilian Portuguese**.
 
-## Planned features
+## Features
 
 - Import **CSV** and **Excel** (`.xlsx`, `.xls`) files, with column mapping,
   preview, validation and duplicate detection.
@@ -52,12 +52,13 @@ Lampard handles personal financial data, so privacy is a design requirement:
 |---|---|
 | Language | [Rust](https://www.rust-lang.org/) (stable) |
 | CLI | [clap](https://crates.io/crates/clap) |
-| TUI | [ratatui](https://crates.io/crates/ratatui) + [crossterm](https://crates.io/crates/crossterm) |
-| Database | SQLite via [rusqlite](https://crates.io/crates/rusqlite) |
-| Money | [rust_decimal](https://crates.io/crates/rust_decimal) |
+| TUI (in progress) | [ratatui](https://crates.io/crates/ratatui) + [crossterm](https://crates.io/crates/crossterm) |
+| Database | SQLite (bundled) via [rusqlite](https://crates.io/crates/rusqlite) |
+| Money | [rust_decimal](https://crates.io/crates/rust_decimal) — stored as integer cents |
+| Dates | [chrono](https://crates.io/crates/chrono) |
 | Import | [csv](https://crates.io/crates/csv), [calamine](https://crates.io/crates/calamine) |
-
-The final list of dependencies will be documented as each one is added.
+| Export | [serde](https://crates.io/crates/serde) + [serde_json](https://crates.io/crates/serde_json); PDF via a small built-in generator (no extra dependencies) |
+| Errors | [thiserror](https://crates.io/crates/thiserror) |
 
 ## Requirements
 
@@ -66,12 +67,61 @@ The final list of dependencies will be documented as each one is added.
 
 ## Installation
 
-Not available yet. Once the first version is published, it will be possible to build from source:
+Build from source:
 
 ```bash
 git clone https://github.com/mayandev1/lampard.git
 cd lampard
-cargo build --release
+cargo install --path .
+```
+
+This installs the `lampard` command in `~/.cargo/bin`.
+
+## Usage
+
+Commands are in Portuguese. Run `lampard --help` or `lampard <command> --help` for every option.
+A fictitious statement is available at [`examples/extrato_exemplo.csv`](examples/extrato_exemplo.csv).
+
+```bash
+# Import a statement: shows a preview (columns, errors, duplicates) and asks for confirmation
+lampard importar examples/extrato_exemplo.csv
+
+# Reports in the terminal
+lampard relatorio resumo
+lampard relatorio mensal --mes 12 --ano 2026
+lampard relatorio comparacao --periodo 2026-12 --comparar-com 2026-11
+
+# Export (CSV, JSON or PDF)
+lampard exportar --formato pdf --periodo 2026-12
+
+# Categories, rules and manual reclassification
+lampard categorias listar
+lampard regras criar "pet shop" --categoria Compras
+lampard transacoes categorizar 42 Lazer
+
+# Backup
+lampard backup criar
+```
+
+Data is stored in `~/.local/share/lampard/lampard.db` (override with `--banco` or `LAMPARD_BANCO`).
+
+## Project structure
+
+```text
+src/
+├── main.rs            # entry point: parses arguments and calls the library
+├── lib.rs             # library root
+├── cli/               # command-line interface (clap)
+├── banco/             # SQLite: connection, migrations, backup, queries
+├── modelos/           # domain types: transaction, category, money, period
+├── importadores/      # CSV/Excel reading, column mapping, validation, duplicates
+├── categorizacao.rs   # keyword-based categorization rules
+├── processamento.rs   # totals, averages, categories, monthly evolution, comparison
+├── relatorios/        # report generation and layout
+└── exportadores/      # CSV, JSON and PDF export
+migracoes/             # versioned SQL migrations (embedded in the binary)
+tests/                 # integration and end-to-end tests
+examples/              # fictitious sample data
 ```
 
 ## Contributing

@@ -53,6 +53,8 @@ rustc-ice-*.txt
 *.ods
 *.ofx
 *.pdf
+# Relatórios exportados em JSON pelo Lampard (nome padrão: lampard-<relatório>-<período>.json)
+lampard-*.json
 
 # Exceções: SOMENTE dados fictícios de exemplo e de teste
 !/examples/**/*.csv

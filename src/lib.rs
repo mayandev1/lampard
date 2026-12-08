@@ -6,6 +6,7 @@
 
 pub mod banco;
 pub mod categorizacao;
+pub mod cli;
 pub mod erro;
 pub mod exportadores;
 pub mod importadores;

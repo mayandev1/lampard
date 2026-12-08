@@ -1,0 +1,306 @@
+//! Testes de ponta a ponta: executam o binário `lampard` como um usuário faria.
+
+mod comum;
+
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+
+use comum::{PastaTemporaria, extrato_exemplo};
+
+/// Executa o lampard com um banco isolado em `pasta`.
+fn lampard(pasta: &Path, args: &[&str]) -> Output {
+    lampard_com_entrada(pasta, args, "")
+}
+
+fn lampard_com_entrada(pasta: &Path, args: &[&str], entrada: &str) -> Output {
+    let mut processo = Command::new(env!("CARGO_BIN_EXE_lampard"))
+        .args(args)
+        .current_dir(pasta)
+        .env("LAMPARD_BANCO", pasta.join("lampard.db"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    processo
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(entrada.as_bytes())
+        .unwrap();
+    processo.wait_with_output().unwrap()
+}
+
+fn texto(saida: &Output) -> String {
+    String::from_utf8_lossy(&saida.stdout).into_owned()
+}
+
+fn erro(saida: &Output) -> String {
+    String::from_utf8_lossy(&saida.stderr).into_owned()
+}
+
+fn importar_exemplo(pasta: &Path) {
+    let extrato = extrato_exemplo();
+    let saida = lampard(pasta, &["importar", extrato.to_str().unwrap(), "--sim"]);
+    assert!(saida.status.success(), "{}", erro(&saida));
+}
+
+#[test]
+fn ajuda_lista_os_comandos() {
+    let tmp = PastaTemporaria::nova("cli-ajuda");
+    let saida = lampard(tmp.caminho(), &["--help"]);
+    assert!(saida.status.success());
+    for comando in [
+        "importar",
+        "relatorio",
+        "exportar",
+        "categorias",
+        "regras",
+        "backup",
+    ] {
+        assert!(texto(&saida).contains(comando), "{comando}");
+    }
+}
+
+#[test]
+fn importacao_pede_confirmacao() {
+    let tmp = PastaTemporaria::nova("cli-confirmacao");
+    let extrato = extrato_exemplo();
+    let arquivo = extrato.to_str().unwrap();
+
+    let recusada = lampard_com_entrada(tmp.caminho(), &["importar", arquivo], "n\n");
+    assert!(texto(&recusada).contains("nada foi gravado"));
+
+    let previa = lampard(tmp.caminho(), &["importar", arquivo, "--previa"]);
+    assert!(texto(&previa).contains("32 válida(s)"));
+    assert!(texto(&previa).contains("Prévia apenas"));
+
+    let aceita = lampard_com_entrada(tmp.caminho(), &["importar", arquivo], "s\n");
+    assert!(
+        texto(&aceita).contains("32 importada(s)"),
+        "{}",
+        texto(&aceita)
+    );
+
+    let de_novo = lampard(tmp.caminho(), &["importar", arquivo, "--sim"]);
+    assert!(texto(&de_novo).contains("Nada a importar"));
+}
+
+#[test]
+fn relatorios_no_terminal() {
+    let tmp = PastaTemporaria::nova("cli-relatorios");
+    importar_exemplo(tmp.caminho());
+
+    let resumo = lampard(
+        tmp.caminho(),
+        &["relatorio", "resumo", "--mes", "12", "--ano", "2026"],
+    );
+    let t = texto(&resumo);
+    assert!(t.contains("Resumo financeiro — dezembro/2026"));
+    assert!(t.contains("Saldo") && t.contains("R$ 4.287,29"), "{t}");
+    assert!(
+        !t.contains("Netflix Assinatura"),
+        "lista completa só com --detalhado"
+    );
+    assert!(t.contains("use --detalhado"));
+
+    let detalhado = lampard(
+        tmp.caminho(),
+        &["relatorio", "resumo", "--periodo", "2026-12", "--detalhado"],
+    );
+    assert!(texto(&detalhado).contains("Netflix Assinatura"));
+
+    for tipo in [
+        "receitas",
+        "despesas",
+        "categorias",
+        "mensal",
+        "comparacao",
+        "historico",
+    ] {
+        let saida = lampard(tmp.caminho(), &["relatorio", tipo]);
+        assert!(saida.status.success(), "{tipo}: {}", erro(&saida));
+    }
+}
+
+#[test]
+fn exporta_nos_tres_formatos() {
+    let tmp = PastaTemporaria::nova("cli-exportar");
+    importar_exemplo(tmp.caminho());
+
+    let pdf = lampard(
+        tmp.caminho(),
+        &["exportar", "--formato", "pdf", "--periodo", "2026-12"],
+    );
+    assert!(pdf.status.success(), "{}", erro(&pdf));
+    let arquivo = tmp.caminho().join("lampard-resumo-2026-12.pdf");
+    assert!(std::fs::read(&arquivo).unwrap().starts_with(b"%PDF"));
+
+    let de_novo = lampard(
+        tmp.caminho(),
+        &["exportar", "--formato", "pdf", "--periodo", "2026-12"],
+    );
+    assert!(!de_novo.status.success());
+    assert!(erro(&de_novo).contains("--sobrescrever"));
+
+    let csv = lampard(
+        tmp.caminho(),
+        &["exportar", "-f", "csv", "-r", "categorias", "-o", "cat.csv"],
+    );
+    assert!(csv.status.success());
+    let conteudo = std::fs::read_to_string(tmp.caminho().join("cat.csv")).unwrap();
+    assert!(
+        conteudo.contains("despesa;Moradia;6;4917,02;"),
+        "{conteudo}"
+    );
+
+    let json = lampard(
+        tmp.caminho(),
+        &["exportar", "-f", "json", "-r", "mensal", "-o", "m.json"],
+    );
+    assert!(json.status.success());
+    let valor: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(tmp.caminho().join("m.json")).unwrap()).unwrap();
+    assert_eq!(valor["mensal"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn categorias_e_regras() {
+    let tmp = PastaTemporaria::nova("cli-categorias");
+    importar_exemplo(tmp.caminho());
+    let p = tmp.caminho();
+
+    assert!(
+        lampard(
+            p,
+            &["categorias", "criar", "Streaming", "--tipo", "despesa"]
+        )
+        .status
+        .success()
+    );
+    let regra = lampard(
+        p,
+        &[
+            "regras",
+            "criar",
+            "netflix",
+            "--categoria",
+            "Streaming",
+            "--prioridade",
+            "10",
+        ],
+    );
+    assert!(regra.status.success(), "{}", erro(&regra));
+    assert!(
+        lampard(p, &["transacoes", "recategorizar"])
+            .status
+            .success()
+    );
+    let lista = texto(&lampard(
+        p,
+        &["transacoes", "listar", "--categoria", "Streaming"],
+    ));
+    assert!(lista.contains("Netflix Assinatura"), "{lista}");
+
+    let recusa = lampard(p, &["categorias", "excluir", "Streaming"]);
+    assert!(!recusa.status.success());
+    assert!(erro(&recusa).contains("mova-as para outra categoria"));
+
+    let movida = lampard(
+        p,
+        &[
+            "categorias",
+            "excluir",
+            "Streaming",
+            "--mover-para",
+            "Lazer",
+        ],
+    );
+    assert!(
+        texto(&movida).contains("1 transação(ões) e 1 regra(s) movidas"),
+        "{}",
+        texto(&movida)
+    );
+
+    let ambigua = lampard(p, &["categorias", "renomear", "Outros", "Diversos"]);
+    assert!(erro(&ambigua).contains("informe o tipo"));
+    assert!(
+        lampard(
+            p,
+            &[
+                "categorias",
+                "renomear",
+                "Outros",
+                "Diversos",
+                "--tipo",
+                "despesa"
+            ]
+        )
+        .status
+        .success()
+    );
+}
+
+#[test]
+fn reclassificacao_manual_e_preservada() {
+    let tmp = PastaTemporaria::nova("cli-manual");
+    importar_exemplo(tmp.caminho());
+    let p = tmp.caminho();
+
+    let lista = texto(&lampard(p, &["transacoes", "listar", "--busca", "Padaria"]));
+    let id = lista
+        .lines()
+        .nth(2)
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .to_string();
+    assert!(
+        lampard(p, &["transacoes", "categorizar", &id, "Lazer"])
+            .status
+            .success()
+    );
+    lampard(p, &["transacoes", "recategorizar"]);
+    let depois = texto(&lampard(p, &["transacoes", "listar", "--busca", "Padaria"]));
+    assert!(depois.contains("Lazer *"), "{depois}");
+}
+
+#[test]
+fn backup_e_restauracao() {
+    let tmp = PastaTemporaria::nova("cli-backup");
+    importar_exemplo(tmp.caminho());
+    let p = tmp.caminho();
+
+    let backup = lampard(p, &["backup", "criar", "--destino", "copia.db"]);
+    assert!(backup.status.success(), "{}", erro(&backup));
+    lampard(
+        p,
+        &["categorias", "criar", "Temporária", "--tipo", "despesa"],
+    );
+
+    let restaurado = lampard(p, &["backup", "restaurar", "copia.db", "--sim"]);
+    assert!(restaurado.status.success(), "{}", erro(&restaurado));
+    assert!(texto(&restaurado).contains("estado anterior foi salvo"));
+    assert!(!texto(&lampard(p, &["categorias", "listar"])).contains("Temporária"));
+
+    let verificar = lampard(p, &["banco", "verificar"]);
+    assert!(texto(&verificar).contains("íntegro"));
+}
+
+#[test]
+fn erros_tem_mensagem_clara_e_codigo_de_saida() {
+    let tmp = PastaTemporaria::nova("cli-erros");
+    let p = tmp.caminho();
+
+    let ausente = lampard(p, &["importar", "nao-existe.csv"]);
+    assert_eq!(ausente.status.code(), Some(1));
+    assert!(erro(&ausente).starts_with("erro: "));
+
+    let sem_dados = lampard(p, &["relatorio", "comparacao"]);
+    assert!(erro(&sem_dados).contains("importe um extrato"));
+
+    let argumento = lampard(p, &["relatorio", "resumo", "--mes", "13", "--ano", "2026"]);
+    assert!(!argumento.status.success());
+}

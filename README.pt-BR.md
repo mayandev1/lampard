@@ -9,8 +9,8 @@
 
 ---
 
-> ⚠️ **Em desenvolvimento inicial.** O Lampard está sendo construído por etapas e ainda não pode ser usado.
-> As funcionalidades abaixo descrevem o escopo planejado para a primeira versão.
+> ⚠️ **Em desenvolvimento inicial.** A interface de linha de comando (CLI) já funciona; a
+> interface interativa (TUI) está em construção. Mudanças incompatíveis podem ocorrer até a v0.1.0.
 
 ## Sobre
 
@@ -26,7 +26,7 @@ Há duas formas de uso:
 O projeto é pensado para o usuário brasileiro (por exemplo, valores como `R$ 1.250,50`),
 por isso **o código-fonte, os comandos e as mensagens são escritos em português**.
 
-## Funcionalidades planejadas
+## Funcionalidades
 
 - Importação de arquivos **CSV** e **Excel** (`.xlsx`, `.xls`), com mapeamento de colunas,
   pré-visualização, validação e detecção de duplicidades.
@@ -52,12 +52,13 @@ O Lampard lida com dados financeiros pessoais, então a privacidade é um requis
 |---|---|
 | Linguagem | [Rust](https://www.rust-lang.org/) (estável) |
 | CLI | [clap](https://crates.io/crates/clap) |
-| TUI | [ratatui](https://crates.io/crates/ratatui) + [crossterm](https://crates.io/crates/crossterm) |
-| Banco de dados | SQLite via [rusqlite](https://crates.io/crates/rusqlite) |
-| Valores monetários | [rust_decimal](https://crates.io/crates/rust_decimal) |
+| TUI (em construção) | [ratatui](https://crates.io/crates/ratatui) + [crossterm](https://crates.io/crates/crossterm) |
+| Banco de dados | SQLite (embutido) via [rusqlite](https://crates.io/crates/rusqlite) |
+| Valores monetários | [rust_decimal](https://crates.io/crates/rust_decimal) — gravados em centavos inteiros |
+| Datas | [chrono](https://crates.io/crates/chrono) |
 | Importação | [csv](https://crates.io/crates/csv), [calamine](https://crates.io/crates/calamine) |
-
-A lista final de dependências será documentada à medida que cada uma for adicionada.
+| Exportação | [serde](https://crates.io/crates/serde) + [serde_json](https://crates.io/crates/serde_json); PDF por um gerador próprio e enxuto (sem dependências extras) |
+| Erros | [thiserror](https://crates.io/crates/thiserror) |
 
 ## Requisitos
 
@@ -66,12 +67,77 @@ A lista final de dependências será documentada à medida que cada uma for adic
 
 ## Instalação
 
-Ainda não disponível. Quando a primeira versão for publicada, será possível compilar a partir do código-fonte:
+Compile a partir do código-fonte:
 
 ```bash
 git clone https://github.com/mayandev1/lampard.git
 cd lampard
-cargo build --release
+cargo install --path .
+```
+
+O comando `lampard` é instalado em `~/.cargo/bin`.
+
+## Como usar
+
+Use `lampard --help` ou `lampard <comando> --help` para ver todas as opções.
+Um extrato fictício está disponível em [`examples/extrato_exemplo.csv`](examples/extrato_exemplo.csv).
+
+```bash
+# Importar um extrato: mostra a prévia (colunas, erros, duplicidades) e pede confirmação
+lampard importar examples/extrato_exemplo.csv
+
+# Relatórios no terminal
+lampard relatorio resumo
+lampard relatorio mensal --mes 12 --ano 2026
+lampard relatorio comparacao --periodo 2026-12 --comparar-com 2026-11
+
+# Exportar (CSV, JSON ou PDF)
+lampard exportar --formato pdf --periodo 2026-12
+
+# Categorias, regras e reclassificação manual
+lampard categorias listar
+lampard regras criar "pet shop" --categoria Compras
+lampard transacoes categorizar 42 Lazer
+
+# Backup
+lampard backup criar
+```
+
+### Comandos
+
+| Comando | Para que serve |
+|---|---|
+| `importar <arquivo>` | Importa CSV/XLSX/XLS. Opções: `--previa`, `--sim`, `--mapear campo=coluna`, `--separador`, `--aba`, `--conta`, `--positivo-e-despesa`, `--incluir-duplicadas` |
+| `importacoes` | Histórico de importações |
+| `transacoes listar` | Lista com filtros: `--periodo`, `--mes/--ano`, `--de/--ate`, `--tipo`, `--categoria`, `--busca`, `--limite` |
+| `transacoes categorizar <id> <categoria>` | Reclassificação manual (preservada pela recategorização) |
+| `transacoes recategorizar` | Reaplica as regras (`--incluir-manuais` para todas) |
+| `categorias listar \| criar \| renomear \| excluir` | Gerência de categorias (`excluir --mover-para` preserva os vínculos) |
+| `regras listar \| criar \| editar \| excluir` | Regras de categorização por palavra-chave, com prioridade |
+| `relatorio <tipo>` | `resumo`, `receitas`, `despesas`, `categorias`, `mensal`, `comparacao`, `historico` |
+| `exportar -f <csv\|json\|pdf>` | Exporta um relatório (`-r <tipo>`, `-o <arquivo>`, `--sobrescrever`) |
+| `backup criar \| restaurar` | Backup consistente e restauração (com cópia de segurança automática) |
+| `banco info \| verificar` | Dados do banco e verificação de integridade |
+
+Os dados ficam em `~/.local/share/lampard/lampard.db` (altere com `--banco` ou `LAMPARD_BANCO`).
+
+## Estrutura do projeto
+
+```text
+src/
+├── main.rs            # ponto de entrada: lê os argumentos e chama a biblioteca
+├── lib.rs             # raiz da biblioteca
+├── cli/               # interface de linha de comando (clap)
+├── banco/             # SQLite: conexão, migrações, backup e consultas
+├── modelos/           # tipos de domínio: transação, categoria, dinheiro, período
+├── importadores/      # leitura de CSV/Excel, mapeamento, validação, duplicidades
+├── categorizacao.rs   # regras de categorização por palavra-chave
+├── processamento.rs   # totais, médias, categorias, evolução mensal, comparação
+├── relatorios/        # geração e layout dos relatórios
+└── exportadores/      # exportação CSV, JSON e PDF
+migracoes/             # migrações SQL versionadas (embutidas no binário)
+tests/                 # testes de integração e de ponta a ponta
+examples/              # dados fictícios de exemplo
 ```
 
 ## Como contribuir

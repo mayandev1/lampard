@@ -112,7 +112,7 @@ pub(super) fn montar(r: &Relatorio) -> Vec<Secao> {
                         ("Lançamentos".into(), qtd.to_string()),
                         ("Média por lançamento".into(), formatar_brl(media)),
                         (
-                            format!("Média mensal ({} meses)", resumo.meses),
+                            format!("Média mensal ({})", meses(resumo.meses)),
                             formatar_brl(mensal),
                         ),
                     ]),
@@ -234,11 +234,11 @@ fn pares_resumo(r: &Resumo) -> Secao {
             ("Média por receita".into(), formatar_brl(r.media_receitas)),
             ("Média por despesa".into(), formatar_brl(r.media_despesas)),
             (
-                format!("Média mensal de receitas ({} meses)", r.meses),
+                format!("Média mensal de receitas ({})", meses(r.meses)),
                 formatar_brl(r.media_mensal_receitas),
             ),
             (
-                format!("Média mensal de despesas ({} meses)", r.meses),
+                format!("Média mensal de despesas ({})", meses(r.meses)),
                 formatar_brl(r.media_mensal_despesas),
             ),
         ]),
@@ -341,6 +341,14 @@ fn vazio() -> Secao {
             "nenhuma transação no período".into(),
         )]),
         detalhe: false,
+    }
+}
+
+fn meses(n: u32) -> String {
+    if n == 1 {
+        "1 mês".into()
+    } else {
+        format!("{n} meses")
     }
 }
 

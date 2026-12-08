@@ -1,11 +1,20 @@
-use anyhow::Context;
+use std::process::ExitCode;
 
-fn main() -> anyhow::Result<()> {
-    let caminho = lampard::banco::caminho_padrao()?;
-    let conn = lampard::banco::abrir(&caminho)
-        .with_context(|| format!("não foi possível abrir o banco em {}", caminho.display()))?;
-    let versao = lampard::banco::versao_esquema(&conn)?;
-    println!("Lampard {}", lampard::versao());
-    println!("Banco: {} (esquema v{versao})", caminho.display());
-    Ok(())
+use clap::Parser;
+use lampard::cli::{self, Cli};
+
+fn main() -> ExitCode {
+    let argumentos = Cli::parse();
+    let mut saida = std::io::stdout().lock();
+    match cli::executar(argumentos, &mut saida) {
+        Ok(()) => ExitCode::SUCCESS,
+        // Saída fechada antes do fim (ex.: `lampard ... | head`) não é erro.
+        Err(lampard::Erro::Io(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => {
+            ExitCode::SUCCESS
+        }
+        Err(erro) => {
+            eprintln!("erro: {erro}");
+            ExitCode::FAILURE
+        }
+    }
 }
