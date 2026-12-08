@@ -9,6 +9,7 @@ pub mod categorizacao;
 pub mod erro;
 pub mod importadores;
 pub mod modelos;
+pub mod processamento;
 pub mod texto;
 
 pub use erro::{Erro, Resultado};
