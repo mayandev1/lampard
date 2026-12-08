@@ -26,6 +26,7 @@ csv = "1.4"
 calamine = { version = "0.40", features = ["dates"] }
 # Serialização (JSON e CSV de exportação).
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [lints.rust]
 # O Lampard não precisa de código inseguro.

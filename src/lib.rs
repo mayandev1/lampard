@@ -7,6 +7,7 @@
 pub mod banco;
 pub mod categorizacao;
 pub mod erro;
+pub mod exportadores;
 pub mod importadores;
 pub mod modelos;
 pub mod processamento;
