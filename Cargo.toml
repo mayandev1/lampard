@@ -21,6 +21,9 @@ rusqlite = { version = "0.43", features = ["bundled", "backup", "chrono"] }
 rust_decimal = { version = "1.43", features = ["serde"] }
 # Datas e horários; "clock" fornece a hora local para carimbar relatórios.
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+# Importação: CSV e planilhas Excel (.xlsx/.xls); "dates" converte datas do Excel.
+csv = "1.4"
+calamine = { version = "0.40", features = ["dates"] }
 # Serialização (JSON e CSV de exportação).
 serde = { version = "1", features = ["derive"] }
 
@@ -32,3 +35,6 @@ unsafe_code = "forbid"
 # Valores monetários nunca devem usar f32/f64. Exceções legítimas
 # (ex.: porcentagens em gráficos da TUI) usam #[allow] com comentário.
 float_arithmetic = "warn"
+
+[dev-dependencies]
+rust_xlsxwriter = "0.105"
