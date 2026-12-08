@@ -12,7 +12,11 @@ categories = ["command-line-utilities", "finance"]
 publish = false
 
 [dependencies]
-# Vazio de propósito: cada dependência entra na sua etapa, com justificativa.
+# Erros: anyhow no binário (exibir), thiserror na biblioteca (tipos próprios).
+anyhow = "1"
+thiserror = "2"
+# SQLite embutido (bundled) + API oficial de backup.
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
 
 [lints.rust]
 # O Lampard não precisa de código inseguro.
