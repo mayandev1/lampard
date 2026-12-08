@@ -15,7 +15,10 @@ use rusqlite::Connection;
 use crate::erro::{Erro, Resultado};
 
 /// Migrações em ordem. A posição `i` corresponde à versão `i + 1`.
-const MIGRACOES: &[&str] = &[include_str!("../../migracoes/0001_configuracoes.sql")];
+const MIGRACOES: &[&str] = &[
+    include_str!("../../migracoes/0001_configuracoes.sql"),
+    include_str!("../../migracoes/0002_esquema_inicial.sql"),
+];
 
 /// Versão de esquema que esta versão do Lampard conhece.
 pub const VERSAO_ATUAL: u32 = MIGRACOES.len() as u32;

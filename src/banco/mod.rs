@@ -10,16 +10,39 @@
 //! - arquivo e pasta acessíveis somente pelo usuário (`0600` / `0700`).
 
 mod backup;
+pub mod categorias;
+pub mod configuracoes;
 mod migracoes;
+pub mod transacoes;
 
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 
 pub use backup::{criar_backup, restaurar_backup, verificar_integridade};
 pub use migracoes::{VERSAO_ATUAL, migrar, versao_esquema};
 
 use crate::erro::{Erro, Resultado};
+use crate::modelos::TipoTransacao;
+
+impl ToSql for TipoTransacao {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(ToSqlOutput::from(self.como_texto()))
+    }
+}
+
+impl FromSql for TipoTransacao {
+    fn column_result(valor: ValueRef<'_>) -> FromSqlResult<Self> {
+        match valor.as_str()? {
+            "receita" => Ok(Self::Receita),
+            "despesa" => Ok(Self::Despesa),
+            outro => Err(FromSqlError::Other(
+                format!("tipo de transação inválido no banco: {outro}").into(),
+            )),
+        }
+    }
+}
 
 /// Variável de ambiente que define outro caminho para o banco.
 pub const VARIAVEL_CAMINHO: &str = "LAMPARD_BANCO";

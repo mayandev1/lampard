@@ -6,6 +6,8 @@
 
 pub mod banco;
 pub mod erro;
+pub mod modelos;
+pub mod texto;
 
 pub use erro::{Erro, Resultado};
 
