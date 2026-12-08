@@ -86,6 +86,34 @@ impl Periodo {
         }
     }
 
+    /// Período imediatamente anterior, de mesma natureza: mês anterior, ano
+    /// anterior ou, para intervalos livres, o mesmo número de dias logo antes.
+    pub fn anterior(&self) -> Resultado<Self> {
+        let erro = || Erro::Validacao(format!("não há período anterior a {self}"));
+        let mes_inteiro = self.inicio.day() == 1
+            && self.fim.succ_opt().is_some_and(|d| d.day() == 1)
+            && (self.inicio.year(), self.inicio.month()) == (self.fim.year(), self.fim.month());
+        let ano_inteiro = self.inicio.ordinal() == 1
+            && self.fim.succ_opt().is_some_and(|d| d.ordinal() == 1)
+            && self.inicio.year() == self.fim.year();
+        if mes_inteiro {
+            let anterior = self
+                .inicio
+                .checked_sub_months(Months::new(1))
+                .ok_or_else(erro)?;
+            Self::mes(anterior.year(), anterior.month())
+        } else if ano_inteiro {
+            Self::ano(self.inicio.year() - 1)
+        } else {
+            let dias = (self.fim - self.inicio).num_days() + 1;
+            let fim = self.inicio.pred_opt().ok_or_else(erro)?;
+            let inicio = fim
+                .checked_sub_days(chrono::Days::new(dias as u64 - 1))
+                .ok_or_else(erro)?;
+            Self::entre(inicio, fim)
+        }
+    }
+
     /// Indica se a data está dentro do período.
     pub fn contem(&self, data: NaiveDate) -> bool {
         self.inicio <= data && data <= self.fim
@@ -155,6 +183,27 @@ mod testes {
         assert_eq!(p.descricao(), "01/12/2026 a 15/12/2026");
         assert!(p.contem(data(2026, 12, 15)));
         assert!(!p.contem(data(2026, 12, 16)));
+    }
+
+    #[test]
+    fn periodo_anterior() {
+        assert_eq!(
+            Periodo::mes(2026, 1).unwrap().anterior().unwrap(),
+            Periodo::mes(2025, 12).unwrap()
+        );
+        assert_eq!(
+            Periodo::mes(2026, 3).unwrap().anterior().unwrap(),
+            Periodo::mes(2026, 2).unwrap()
+        );
+        assert_eq!(
+            Periodo::ano(2026).unwrap().anterior().unwrap(),
+            Periodo::ano(2025).unwrap()
+        );
+        let livre = Periodo::entre(data(2026, 12, 11), data(2026, 12, 20)).unwrap();
+        assert_eq!(
+            livre.anterior().unwrap(),
+            Periodo::entre(data(2026, 12, 1), data(2026, 12, 10)).unwrap()
+        );
     }
 
     #[test]

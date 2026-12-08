@@ -10,6 +10,7 @@ pub mod erro;
 pub mod importadores;
 pub mod modelos;
 pub mod processamento;
+pub mod relatorios;
 pub mod texto;
 
 pub use erro::{Erro, Resultado};
