@@ -12,7 +12,9 @@
 mod backup;
 pub mod categorias;
 pub mod configuracoes;
+pub mod importacoes;
 mod migracoes;
+pub mod regras;
 pub mod transacoes;
 
 use std::path::{Path, PathBuf};

@@ -18,6 +18,7 @@ use crate::erro::{Erro, Resultado};
 const MIGRACOES: &[&str] = &[
     include_str!("../../migracoes/0001_configuracoes.sql"),
     include_str!("../../migracoes/0002_esquema_inicial.sql"),
+    include_str!("../../migracoes/0003_regras_padrao.sql"),
 ];
 
 /// Versão de esquema que esta versão do Lampard conhece.

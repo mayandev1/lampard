@@ -5,6 +5,7 @@
 //! O binário em `main.rs` apenas interpreta a entrada e delega para cá.
 
 pub mod banco;
+pub mod categorizacao;
 pub mod erro;
 pub mod modelos;
 pub mod texto;
