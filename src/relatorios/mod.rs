@@ -15,7 +15,7 @@ use chrono::{Local, NaiveDateTime};
 use rusqlite::Connection;
 use serde::Serialize;
 
-pub use secoes::{Alinhamento, Coluna, Conteudo, Secao};
+pub use secoes::{Alinhamento, Coluna, Conteudo, Secao, formatar_percentual};
 
 use crate::banco::transacoes::{self, Filtro};
 use crate::erro::{Erro, Resultado};

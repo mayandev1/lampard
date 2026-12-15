@@ -47,6 +47,8 @@ pub enum Comando {
     /// Informações e verificação de integridade do banco.
     #[command(subcommand)]
     Banco(ComandoBanco),
+    /// Abre a interface interativa no terminal (TUI).
+    Tui,
 }
 
 #[derive(Debug, Args)]

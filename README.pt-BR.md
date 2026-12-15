@@ -101,6 +101,9 @@ lampard transacoes categorizar 42 Lazer
 
 # Backup
 lampard backup criar
+
+# Interface interativa no terminal (em construção: dashboard disponível)
+lampard tui
 ```
 
 ### Comandos
@@ -118,6 +121,7 @@ lampard backup criar
 | `exportar -f <csv\|json\|pdf>` | Exporta um relatório (`-r <tipo>`, `-o <arquivo>`, `--sobrescrever`) |
 | `backup criar \| restaurar` | Backup consistente e restauração (com cópia de segurança automática) |
 | `banco info \| verificar` | Dados do banco e verificação de integridade |
+| `tui` | Interface interativa no terminal (em construção: dashboard, `?` mostra os atalhos) |
 
 Os dados ficam em `~/.local/share/lampard/lampard.db` (altere com `--banco` ou `LAMPARD_BANCO`).
 
@@ -128,6 +132,7 @@ src/
 ├── main.rs            # ponto de entrada: lê os argumentos e chama a biblioteca
 ├── lib.rs             # raiz da biblioteca
 ├── cli/               # interface de linha de comando (clap)
+├── tui/               # interface interativa no terminal (ratatui)
 ├── banco/             # SQLite: conexão, migrações, backup e consultas
 ├── modelos/           # tipos de domínio: transação, categoria, dinheiro, período
 ├── importadores/      # leitura de CSV/Excel, mapeamento, validação, duplicidades

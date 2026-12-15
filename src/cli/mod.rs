@@ -50,6 +50,7 @@ pub fn executar(cli: Cli, saida: &mut dyn Write) -> Resultado<()> {
         Comando::Exportar(args) => exportar(&conn, &args, &mut out),
         Comando::Backup(c) => comando_backup(&mut conn, &caminho, c, &mut out),
         Comando::Banco(c) => comando_banco(&conn, &caminho, c, &mut out),
+        Comando::Tui => crate::tui::executar(conn),
     }
 }
 

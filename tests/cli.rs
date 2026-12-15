@@ -58,6 +58,7 @@ fn ajuda_lista_os_comandos() {
         "categorias",
         "regras",
         "backup",
+        "tui",
     ] {
         assert!(texto(&saida).contains(comando), "{comando}");
     }
@@ -303,4 +304,21 @@ fn erros_tem_mensagem_clara_e_codigo_de_saida() {
 
     let argumento = lampard(p, &["relatorio", "resumo", "--mes", "13", "--ano", "2026"]);
     assert!(!argumento.status.success());
+}
+
+#[test]
+fn tui_sem_terminal_falha_com_mensagem_clara() {
+    let tmp = PastaTemporaria::nova("cli-tui");
+    // Nos testes, entrada e saída são pipes: não há terminal interativo.
+    let saida = lampard(tmp.caminho(), &["tui"]);
+    assert!(!saida.status.success());
+    assert!(
+        erro(&saida).contains("precisa de um terminal"),
+        "{}",
+        erro(&saida)
+    );
+    assert!(
+        texto(&saida).is_empty(),
+        "nenhuma sequência de controle na saída"
+    );
 }

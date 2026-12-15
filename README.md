@@ -101,6 +101,9 @@ lampard transacoes categorizar 42 Lazer
 
 # Backup
 lampard backup criar
+
+# Interactive terminal interface (work in progress: dashboard available)
+lampard tui
 ```
 
 Data is stored in `~/.local/share/lampard/lampard.db` (override with `--banco` or `LAMPARD_BANCO`).
@@ -112,6 +115,7 @@ src/
 ├── main.rs            # entry point: parses arguments and calls the library
 ├── lib.rs             # library root
 ├── cli/               # command-line interface (clap)
+├── tui/               # interactive terminal interface (ratatui)
 ├── banco/             # SQLite: connection, migrations, backup, queries
 ├── modelos/           # domain types: transaction, category, money, period
 ├── importadores/      # CSV/Excel reading, column mapping, validation, duplicates

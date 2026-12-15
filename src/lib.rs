@@ -14,6 +14,7 @@ pub mod modelos;
 pub mod processamento;
 pub mod relatorios;
 pub mod texto;
+pub mod tui;
 
 pub use erro::{Erro, Resultado};
 
