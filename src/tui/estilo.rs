@@ -16,6 +16,16 @@ pub const BARRA: Style = Style::new().fg(Color::Cyan);
 pub const ERRO: Style = Style::new().fg(Color::Red).add_modifier(Modifier::BOLD);
 pub const RECEITA: Style = Style::new().fg(Color::Green);
 pub const DESPESA: Style = Style::new().fg(Color::Red);
+pub const INFO: Style = Style::new().fg(Color::Green).add_modifier(Modifier::BOLD);
+
+/// Borda de um bloco: destacada quando ele tem o foco.
+pub fn borda(focado: bool) -> Style {
+    if focado {
+        Style::new().fg(Color::Cyan)
+    } else {
+        Style::new()
+    }
+}
 
 /// Estilo de um valor conforme o tipo da transação.
 pub fn do_tipo(tipo: TipoTransacao) -> Style {

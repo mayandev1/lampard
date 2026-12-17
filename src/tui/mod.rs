@@ -15,6 +15,7 @@
 mod app;
 mod estilo;
 mod telas;
+mod transacoes;
 
 use std::io::{self, IsTerminal};
 

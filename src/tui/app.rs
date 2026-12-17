@@ -2,13 +2,17 @@
 //!
 //! Nada aqui desenha na tela: as telas só leem o [`App`]. Assim a navegação
 //! pode ser testada sem um terminal de verdade.
+//!
+//! O foco fica no menu ou no conteúdo. No menu, as setas trocam de tela;
+//! Enter entra numa tela que tem lista própria (ex.: Transações) e Esc volta.
 
-use chrono::{Datelike, Local, Months, NaiveDate};
+use chrono::{Datelike, Local, Months};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use rusqlite::Connection;
 
+use super::transacoes::TelaTransacoes;
 use crate::banco::transacoes::{self, Filtro};
-use crate::erro::Resultado;
+use crate::erro::{Erro, Resultado};
 use crate::modelos::{Periodo, TipoTransacao, Transacao};
 use crate::processamento::{self, Resumo, TotalCategoria};
 
@@ -46,6 +50,39 @@ impl ItemMenu {
             Self::Sair => "Sair",
         }
     }
+
+    /// Telas com conteúdo navegável, que recebem o foco com Enter.
+    fn tem_conteudo(self) -> bool {
+        matches!(self, Self::Transacoes)
+    }
+}
+
+/// Onde as teclas são aplicadas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Foco {
+    Menu,
+    Conteudo,
+}
+
+/// Aviso no rodapé, mostrado até a próxima tecla.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Aviso {
+    Info(String),
+    Erro(String),
+}
+
+/// Resultado de uma tecla tratada por uma tela.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Efeito {
+    /// A tela tratou a tecla; nada mais a fazer.
+    Nenhum,
+    /// A tela não usa essa tecla; vale o atalho global (q, ?, 1-7).
+    NaoTratada,
+    /// Devolver o foco ao menu.
+    Voltar,
+    Aviso(Aviso),
+    /// Algo foi gravado no banco: as outras telas precisam ser recarregadas.
+    DadosAlterados(String),
 }
 
 /// Dados do dashboard para um mês.
@@ -63,21 +100,22 @@ pub struct App {
     conn: Connection,
     /// Posição do item destacado em [`ItemMenu::TODOS`].
     pub selecionado: usize,
+    pub foco: Foco,
     /// Mês exibido no dashboard.
     pub periodo: Periodo,
     pub dashboard: Dashboard,
+    pub transacoes: TelaTransacoes,
     /// O banco não tem nenhuma transação (primeiro uso).
     pub banco_vazio: bool,
     pub ajuda_aberta: bool,
-    /// Aviso mostrado no rodapé até a próxima tecla.
-    pub mensagem: Option<String>,
+    pub aviso: Option<Aviso>,
     pub sair: bool,
 }
 
 impl App {
-    /// Carrega o estado inicial. O dashboard abre no mês da transação mais
-    /// recente (mesma regra do relatório de comparação), para não começar
-    /// num mês vazio; sem transações, abre no mês atual.
+    /// Carrega o estado inicial. Dashboard e Transações abrem no mês da
+    /// transação mais recente (mesma regra do relatório de comparação), para
+    /// não começar num mês vazio; sem transações, no mês atual.
     pub fn novo(conn: Connection) -> Resultado<Self> {
         let ultima = transacoes::listar(
             &conn,
@@ -92,14 +130,17 @@ impl App {
             .unwrap_or_else(|| Local::now().date_naive());
         let periodo = Periodo::mes(referencia.year(), referencia.month())?;
         let dashboard = carregar_dashboard(&conn, periodo)?;
+        let transacoes = TelaTransacoes::nova(&conn, periodo)?;
         Ok(Self {
             conn,
             selecionado: 0,
+            foco: Foco::Menu,
             periodo,
             dashboard,
+            transacoes,
             banco_vazio: ultima.is_empty(),
             ajuda_aberta: false,
-            mensagem: None,
+            aviso: None,
             sair: false,
         })
     }
@@ -111,7 +152,7 @@ impl App {
 
     /// Atualiza o estado conforme a tecla pressionada.
     pub fn tratar_tecla(&mut self, tecla: KeyEvent) {
-        self.mensagem = None;
+        self.aviso = None;
         // No modo raw, Ctrl+C chega como tecla, não como sinal.
         if tecla.modifiers.contains(KeyModifiers::CONTROL) && tecla.code == KeyCode::Char('c') {
             self.sair = true;
@@ -126,15 +167,42 @@ impl App {
             return;
         }
 
+        if self.foco == Foco::Conteudo {
+            let efeito = match self.item() {
+                ItemMenu::Transacoes => self.transacoes.tratar_tecla(&self.conn, tecla),
+                _ => Efeito::Voltar,
+            };
+            match efeito {
+                Efeito::Nenhum => return,
+                Efeito::NaoTratada => {}
+                Efeito::Voltar => {
+                    self.foco = Foco::Menu;
+                    return;
+                }
+                Efeito::Aviso(aviso) => {
+                    self.aviso = Some(aviso);
+                    return;
+                }
+                Efeito::DadosAlterados(texto) => {
+                    self.aviso = Some(Aviso::Info(texto));
+                    self.recarregar_dashboard();
+                    return;
+                }
+            }
+        }
+
         match tecla.code {
             KeyCode::Char('q') => self.sair = true,
             KeyCode::Char('?') => self.ajuda_aberta = true,
-            KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab => self.mover_selecao(-1),
-            KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.mover_selecao(1),
             KeyCode::Char(c @ '1'..='7') => {
                 self.selecionado = c as usize - '1' as usize;
+                self.foco = Foco::Menu;
             }
+            _ if self.foco == Foco::Conteudo => {}
+            KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab => self.mover_selecao(-1),
+            KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.mover_selecao(1),
             KeyCode::Enter if self.item() == ItemMenu::Sair => self.sair = true,
+            KeyCode::Enter if self.item().tem_conteudo() => self.foco = Foco::Conteudo,
             KeyCode::Left | KeyCode::Char('h') if self.item() == ItemMenu::Dashboard => {
                 self.mudar_mes(false);
             }
@@ -154,25 +222,41 @@ impl App {
     /// Vai para o mês anterior ou seguinte. Se a leitura falhar, o mês atual
     /// é mantido e o erro aparece no rodapé.
     fn mudar_mes(&mut self, para_frente: bool) {
-        let um_mes = Months::new(1);
-        let inicio = self.periodo.inicio;
-        let novo_inicio: Option<NaiveDate> = if para_frente {
-            inicio.checked_add_months(um_mes)
-        } else {
-            inicio.checked_sub_months(um_mes)
-        };
-        let resultado = novo_inicio
-            .ok_or_else(|| crate::Erro::Validacao("limite do calendário atingido".into()))
-            .and_then(|d| Periodo::mes(d.year(), d.month()))
+        let resultado = mes_vizinho(self.periodo, para_frente)
             .and_then(|p| Ok((p, carregar_dashboard(&self.conn, p)?)));
         match resultado {
             Ok((periodo, dashboard)) => {
                 self.periodo = periodo;
                 self.dashboard = dashboard;
             }
-            Err(erro) => self.mensagem = Some(format!("não foi possível mudar o mês: {erro}")),
+            Err(erro) => {
+                self.aviso = Some(Aviso::Erro(format!("não foi possível mudar o mês: {erro}")));
+            }
         }
     }
+
+    fn recarregar_dashboard(&mut self) {
+        match carregar_dashboard(&self.conn, self.periodo) {
+            Ok(dashboard) => self.dashboard = dashboard,
+            Err(erro) => {
+                self.aviso = Some(Aviso::Erro(format!(
+                    "não foi possível atualizar o dashboard: {erro}"
+                )));
+            }
+        }
+    }
+}
+
+/// Mês anterior ou seguinte a `periodo` (que deve ser um mês inteiro).
+pub(super) fn mes_vizinho(periodo: Periodo, para_frente: bool) -> Resultado<Periodo> {
+    let um_mes = Months::new(1);
+    let inicio = if para_frente {
+        periodo.inicio.checked_add_months(um_mes)
+    } else {
+        periodo.inicio.checked_sub_months(um_mes)
+    }
+    .ok_or_else(|| Erro::Validacao("limite do calendário atingido".into()))?;
+    Periodo::mes(inicio.year(), inicio.month())
 }
 
 /// Lê as transações do mês e calcula o que o dashboard mostra, reaproveitando
@@ -291,7 +375,7 @@ pub(crate) mod testes {
         app.tratar_tecla(tecla(KeyCode::Right));
         assert_eq!(app.periodo, Periodo::mes(2027, 1).unwrap(), "vira o ano");
         assert!(app.dashboard.transacoes.is_empty());
-        assert!(app.mensagem.is_none());
+        assert!(app.aviso.is_none());
     }
 
     #[test]
@@ -316,5 +400,70 @@ pub(crate) mod testes {
         app.tratar_tecla(tecla(KeyCode::Esc));
         assert!(!app.ajuda_aberta);
         assert!(!app.sair);
+    }
+
+    #[test]
+    fn foco_entra_e_sai_da_tela_de_transacoes() {
+        let mut app = app_com_dados();
+        app.tratar_tecla(tecla(KeyCode::Enter));
+        assert_eq!(app.foco, Foco::Menu, "Dashboard não recebe foco");
+
+        app.tratar_tecla(tecla(KeyCode::Char('3')));
+        app.tratar_tecla(tecla(KeyCode::Enter));
+        assert_eq!(app.foco, Foco::Conteudo);
+
+        // No conteúdo, ↓ e Tab não mexem no menu.
+        app.tratar_tecla(tecla(KeyCode::Down));
+        app.tratar_tecla(tecla(KeyCode::Tab));
+        assert_eq!(app.item(), ItemMenu::Transacoes);
+        assert_eq!(app.transacoes.selecionada, 1);
+
+        app.tratar_tecla(tecla(KeyCode::Esc));
+        assert_eq!(app.foco, Foco::Menu);
+        app.tratar_tecla(tecla(KeyCode::Down));
+        assert_eq!(app.item(), ItemMenu::Categorias);
+    }
+
+    #[test]
+    fn atalhos_globais_valem_no_conteudo_mas_nao_na_busca() {
+        let mut app = app_com_dados();
+        app.tratar_tecla(tecla(KeyCode::Char('3')));
+        app.tratar_tecla(tecla(KeyCode::Enter));
+        app.tratar_tecla(tecla(KeyCode::Char('1')));
+        assert_eq!((app.item(), app.foco), (ItemMenu::Dashboard, Foco::Menu));
+
+        app.tratar_tecla(tecla(KeyCode::Char('3')));
+        app.tratar_tecla(tecla(KeyCode::Enter));
+        app.tratar_tecla(tecla(KeyCode::Char('/')));
+        for c in "q?1".chars() {
+            app.tratar_tecla(tecla(KeyCode::Char(c)));
+        }
+        assert!(!app.sair && !app.ajuda_aberta);
+        assert_eq!(app.transacoes.busca, "q?1");
+        app.tratar_tecla(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
+        assert!(app.sair, "Ctrl+C sai mesmo durante a busca");
+    }
+
+    #[test]
+    fn recategorizar_atualiza_o_dashboard() {
+        let mut app = app_com_dados();
+        let antes = app.dashboard.despesas_por_categoria.len();
+        app.tratar_tecla(tecla(KeyCode::Char('3')));
+        app.tratar_tecla(tecla(KeyCode::Enter));
+        app.tratar_tecla(tecla(KeyCode::Down)); // Uber *Viagem (Transporte)
+        app.tratar_tecla(tecla(KeyCode::Enter));
+        app.tratar_tecla(tecla(KeyCode::Up)); // Serviços
+        app.tratar_tecla(tecla(KeyCode::Enter));
+
+        assert!(matches!(&app.aviso, Some(Aviso::Info(t)) if t.contains("Serviços")));
+        assert_eq!(app.foco, Foco::Conteudo, "continua na lista");
+        let nomes: Vec<&str> = app
+            .dashboard
+            .despesas_por_categoria
+            .iter()
+            .map(|c| c.categoria.as_str())
+            .collect();
+        assert_eq!(nomes.len(), antes);
+        assert!(nomes.contains(&"Serviços") && !nomes.contains(&"Transporte"));
     }
 }

@@ -102,7 +102,7 @@ lampard transacoes categorizar 42 Lazer
 # Backup
 lampard backup criar
 
-# Interactive terminal interface (work in progress: dashboard available)
+# Interactive terminal interface (work in progress: dashboard and transactions)
 lampard tui
 ```
 

@@ -1,14 +1,16 @@
 //! Desenho das telas. Funções puras: recebem o [`App`] e só leem.
 
 mod dashboard;
+mod transacoes;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 
-use super::app::{App, ItemMenu};
+use super::app::{App, Aviso, Foco, ItemMenu};
 use super::estilo;
+use super::transacoes::Modo;
 
 /// Abaixo deste tamanho o layout não cabe; mostra-se um aviso.
 pub const LARGURA_MINIMA: u16 = 64;
@@ -31,6 +33,7 @@ pub fn desenhar(frame: &mut Frame, app: &App) {
     desenhar_menu(frame, menu, app);
     match app.item() {
         ItemMenu::Dashboard => dashboard::desenhar(frame, conteudo, app),
+        ItemMenu::Transacoes => transacoes::desenhar(frame, conteudo, app),
         ItemMenu::Sair => desenhar_texto(
             frame,
             conteudo,
@@ -46,36 +49,70 @@ pub fn desenhar(frame: &mut Frame, app: &App) {
 }
 
 fn desenhar_menu(frame: &mut Frame, area: Rect, app: &App) {
+    let focado = app.foco == Foco::Menu;
     let linhas: Vec<Line> = ItemMenu::TODOS
         .iter()
         .enumerate()
         .map(|(i, item)| {
             if i == app.selecionado {
-                Line::styled(format!("▶ {} {}", i + 1, item.nome()), estilo::SELECIONADO)
+                // Com o foco no conteúdo, o item atual fica só em negrito.
+                let estilo_item = if focado {
+                    estilo::SELECIONADO
+                } else {
+                    estilo::TITULO
+                };
+                Line::styled(format!("▶ {} {}", i + 1, item.nome()), estilo_item)
             } else {
                 Line::from(format!("  {} {}", i + 1, item.nome()))
             }
         })
         .collect();
-    let bloco = Block::bordered().title(Span::styled(" Lampard ", estilo::TITULO));
+    let bloco = Block::bordered()
+        .border_style(estilo::borda(focado))
+        .title(Span::styled(" Lampard ", estilo::TITULO));
     frame.render_widget(Paragraph::new(linhas).block(bloco), area);
 }
 
 fn desenhar_rodape(frame: &mut Frame, area: Rect, app: &App) {
-    let linha = match &app.mensagem {
-        Some(mensagem) => Line::styled(format!(" {mensagem}"), estilo::ERRO),
-        None => {
-            let mut atalhos = vec![" ↑↓ menu", "1-7 ir"];
-            match app.item() {
-                ItemMenu::Dashboard => atalhos.push("←→ mês"),
-                ItemMenu::Sair => atalhos.push("Enter sair"),
-                _ => {}
-            }
-            atalhos.extend(["? ajuda", "q sair"]);
-            Line::styled(atalhos.join(" · "), estilo::SUAVE)
-        }
+    let linha = match &app.aviso {
+        Some(Aviso::Erro(texto)) => Line::styled(format!(" {texto}"), estilo::ERRO),
+        Some(Aviso::Info(texto)) => Line::styled(format!(" {texto}"), estilo::INFO),
+        None => Line::styled(format!(" {}", atalhos(app).join(" · ")), estilo::SUAVE),
     };
     frame.render_widget(linha, area);
+}
+
+/// Atalhos do rodapé, conforme a tela e o foco.
+fn atalhos(app: &App) -> Vec<&'static str> {
+    if app.ajuda_aberta {
+        return vec!["? ou Esc fechar a ajuda"];
+    }
+    if app.foco == Foco::Conteudo && app.item() == ItemMenu::Transacoes {
+        return match app.transacoes.modo {
+            Modo::Normal => vec![
+                "↑↓ mover",
+                "←→ mês",
+                "t período",
+                "f tipo",
+                "/ buscar",
+                "Enter categoria",
+                "Esc menu",
+            ],
+            Modo::Buscando => vec!["digite para filtrar", "Enter concluir", "Esc limpar"],
+            Modo::EscolhendoCategoria { .. } => {
+                vec!["↑↓ escolher", "Enter confirmar", "Esc cancelar"]
+            }
+        };
+    }
+    let mut lista = vec!["↑↓ menu", "1-7 ir"];
+    match app.item() {
+        ItemMenu::Dashboard => lista.push("←→ mês"),
+        ItemMenu::Transacoes => lista.push("Enter abrir"),
+        ItemMenu::Sair => lista.push("Enter sair"),
+        _ => {}
+    }
+    lista.extend(["? ajuda", "q sair"]);
+    lista
 }
 
 /// Bloco com título e um texto com quebra de linha.
@@ -93,7 +130,6 @@ fn desenhar_texto(frame: &mut Frame, area: Rect, titulo: &str, linhas: Vec<Line>
 fn desenhar_em_construcao(frame: &mut Frame, area: Rect, item: ItemMenu) {
     let comando = match item {
         ItemMenu::Importar => "lampard importar ARQUIVO",
-        ItemMenu::Transacoes => "lampard transacoes listar",
         ItemMenu::Categorias => "lampard categorias listar",
         ItemMenu::Relatorios => "lampard relatorio resumo",
         _ => "lampard banco info",
@@ -112,28 +148,46 @@ fn desenhar_em_construcao(frame: &mut Frame, area: Rect, item: ItemMenu) {
 }
 
 fn desenhar_ajuda(frame: &mut Frame, area: Rect) {
-    let atalhos = [
-        ("↑ ↓  Tab", "mudar item do menu"),
-        ("1 a 7", "ir direto a um item"),
-        ("← →", "mês anterior / seguinte (Dashboard)"),
-        ("Enter", "confirmar (em Sair, fecha o programa)"),
-        ("?  Esc", "fechar esta ajuda"),
-        ("q  Ctrl+C", "sair do Lampard"),
+    let secoes: [(&str, &[(&str, &str)]); 3] = [
+        (
+            "Geral",
+            &[
+                ("↑ ↓  Tab", "mudar de tela no menu"),
+                ("1 a 7", "ir direto a uma tela"),
+                ("Enter  Esc", "entrar na tela / voltar ao menu"),
+                ("q  Ctrl+C", "sair do Lampard"),
+            ],
+        ),
+        (
+            "Dashboard e Transações",
+            &[("← →", "mês anterior / seguinte")],
+        ),
+        (
+            "Transações",
+            &[
+                ("↑↓ PgUp PgDn", "mover na lista"),
+                ("t   f", "todo o período / filtrar por tipo"),
+                ("/", "buscar na descrição"),
+                ("Enter", "mudar a categoria"),
+            ],
+        ),
     ];
-    let mut linhas = vec![Line::from("")];
-    linhas.extend(atalhos.iter().map(|(teclas, acao)| {
-        Line::from(vec![
-            Span::styled(format!("  {teclas:<11}"), estilo::TITULO),
-            Span::raw(*acao),
-        ])
-    }));
-    let caixa = centralizar(area, 56, linhas.len() as u16 + 2);
+    let mut linhas = Vec::new();
+    for (titulo, atalhos) in secoes {
+        linhas.push(Line::styled(format!(" {titulo}"), estilo::TITULO));
+        linhas.extend(atalhos.iter().map(|(teclas, acao)| {
+            Line::from(vec![
+                Span::styled(format!("  {teclas:<14}"), estilo::BARRA),
+                Span::raw(*acao),
+            ])
+        }));
+    }
+    let caixa = centralizar(area, 58, linhas.len() as u16 + 2);
     frame.render_widget(Clear, caixa);
-    frame.render_widget(
-        Paragraph::new(linhas)
-            .block(Block::bordered().title(Span::styled(" Atalhos ", estilo::TITULO))),
-        caixa,
-    );
+    let bloco = Block::bordered()
+        .border_style(estilo::borda(true))
+        .title(Span::styled(" Atalhos ", estilo::TITULO));
+    frame.render_widget(Paragraph::new(linhas).block(bloco), caixa);
 }
 
 fn desenhar_terminal_pequeno(frame: &mut Frame, area: Rect) {
@@ -198,10 +252,10 @@ pub(crate) mod testes {
     #[test]
     fn telas_futuras_indicam_o_comando_da_cli() {
         let mut app = app_com_dados();
-        app.tratar_tecla(tecla(KeyCode::Char('3')));
+        app.tratar_tecla(tecla(KeyCode::Char('4')));
         let tela = texto_da_tela(&app, 100, 30);
         assert!(tela.contains("próxima versão"), "{tela}");
-        assert!(tela.contains("lampard transacoes listar"));
+        assert!(tela.contains("lampard categorias listar"));
         assert!(!tela.contains("←→ mês"), "atalho do dashboard fora dele");
     }
 
@@ -233,7 +287,7 @@ pub(crate) mod testes {
     #[test]
     fn mensagem_de_erro_substitui_os_atalhos() {
         let mut app = app_com_dados();
-        app.mensagem = Some("algo falhou".into());
+        app.aviso = Some(Aviso::Erro("algo falhou".into()));
         let tela = texto_da_tela(&app, 100, 30);
         assert!(tela.contains("algo falhou"));
         assert!(!tela.contains("? ajuda"));
