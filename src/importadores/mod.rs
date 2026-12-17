@@ -457,9 +457,9 @@ fn marcar_duplicidades(conn: &Connection, previa: &mut PreviaImportacao) -> Resu
     Ok(())
 }
 
-/// Ajuda para testes de integração e exemplos: interpreta texto CSV direto.
-#[doc(hidden)]
-pub fn interpretar_csv_em_memoria(
+/// Ajuda para os testes: interpreta texto CSV direto, sem arquivo.
+#[cfg(test)]
+pub(crate) fn interpretar_csv_em_memoria(
     conn: &Connection,
     conteudo: &str,
     opcoes: &Opcoes,

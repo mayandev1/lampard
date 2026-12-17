@@ -12,8 +12,8 @@ use rusqlite::Connection;
 use super::app::{Aviso, Efeito};
 use super::campo;
 use crate::banco::importacoes;
-use crate::cli::saida;
 use crate::erro::Resultado;
+use crate::formatacao;
 use crate::importadores::{self, Opcoes, PreviaImportacao};
 use crate::modelos::Importacao;
 
@@ -142,7 +142,7 @@ impl TelaImportar {
         self.linhas = self
             .previa
             .as_ref()
-            .map(|p| saida::previa_importacao(p, usize::MAX, self.incluir_duplicadas))
+            .map(|p| formatacao::previa_importacao(p, usize::MAX, self.incluir_duplicadas))
             .unwrap_or_default()
             .lines()
             .map(String::from)

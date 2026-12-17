@@ -5,7 +5,7 @@
 //!
 //! 1. o hook de panic instalado por [`ratatui::try_init`], que restaura o
 //!    terminal antes de a mensagem do panic ser impressa;
-//! 2. o guarda [`RestauraTerminal`], que restaura ao sair de escopo — no fim
+//! 2. o guarda `RestauraTerminal`, que restaura ao sair de escopo — no fim
 //!    normal, num erro devolvido com `?` e durante o desempilhamento de um
 //!    panic. Restaurar duas vezes não causa problema.
 //!

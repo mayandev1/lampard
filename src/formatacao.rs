@@ -1,4 +1,8 @@
-//! Formatação de texto para o terminal.
+//! Formatação de texto para o terminal: tabelas, pares rótulo/valor,
+//! relatórios e a prévia de importação.
+//!
+//! Fica fora de `cli` e de `tui` porque as duas interfaces mostram o mesmo
+//! texto; assim nenhuma delas depende da outra.
 
 use std::fmt::Write;
 

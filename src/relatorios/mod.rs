@@ -1,7 +1,7 @@
 //! Geração de relatórios financeiros.
 //!
 //! Um [`Relatorio`] reúne os dados calculados pelo módulo
-//! [`processamento`](crate::processamento) e sabe se descrever como uma
+//! [`crate::processamento`] e sabe se descrever como uma
 //! lista de [`Secao`]s já formatadas. O terminal e o PDF desenham essas
 //! mesmas seções; o JSON serializa os dados brutos; o CSV exporta a
 //! tabela principal com valores numéricos.

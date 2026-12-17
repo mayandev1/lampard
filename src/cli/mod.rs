@@ -4,8 +4,6 @@
 //! saída. Nenhuma regra de negócio mora aqui.
 
 mod argumentos;
-// Também usado pela TUI, para mostrar os relatórios com a mesma formatação.
-pub(crate) mod saida;
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -20,6 +18,7 @@ use crate::banco::{self, categorias, importacoes, regras, transacoes};
 use crate::categorizacao;
 use crate::erro::{Erro, Resultado};
 use crate::exportadores::{self, FormatoExportacao};
+use crate::formatacao;
 use crate::importadores::{self, Opcoes, PreviaImportacao};
 use crate::modelos::dinheiro::formatar_brl;
 use crate::modelos::{Categoria, Periodo, TipoTransacao};
@@ -46,7 +45,7 @@ pub fn executar(cli: Cli, saida: &mut dyn Write) -> Resultado<()> {
                 args.tipo.into(),
                 &parametros(&args.periodo, args.comparar_com.as_deref(), args.destaques)?,
             )?;
-            out.escrever(&saida::relatorio(&r, args.detalhado))
+            out.escrever(&formatacao::relatorio(&r, args.detalhado))
         }
         Comando::Exportar(args) => exportar(&conn, &args, &mut out),
         Comando::Backup(c) => comando_backup(&mut conn, &caminho, c, &mut out),
@@ -116,7 +115,11 @@ fn mostrar_previa(
     incluir_duplicadas: bool,
     out: &mut Saida<'_>,
 ) -> Resultado<()> {
-    out.escrever(&saida::previa_importacao(p, limite, incluir_duplicadas))
+    out.escrever(&formatacao::previa_importacao(
+        p,
+        limite,
+        incluir_duplicadas,
+    ))
 }
 
 fn listar_importacoes(conn: &Connection, out: &mut Saida<'_>) -> Resultado<()> {
@@ -144,7 +147,7 @@ fn listar_importacoes(conn: &Connection, out: &mut Saida<'_>) -> Resultado<()> {
             ]
         })
         .collect();
-    out.escrever(&saida::tabela(&colunas, &linhas))
+    out.escrever(&formatacao::tabela(&colunas, &linhas))
 }
 
 // -------------------------------------------------------------- transações
@@ -194,7 +197,7 @@ fn comando_transacoes(
                     ]
                 })
                 .collect();
-            out.escrever(&saida::tabela(&colunas, &linhas))?;
+            out.escrever(&formatacao::tabela(&colunas, &linhas))?;
             if lista.iter().any(|t| t.categorizacao_manual) {
                 out.linha("* categoria definida manualmente")?;
             }
@@ -254,7 +257,7 @@ fn comando_categorias(
                     ]
                 })
                 .collect();
-            out.escrever(&saida::tabela(&colunas, &linhas))
+            out.escrever(&formatacao::tabela(&colunas, &linhas))
         }
         ComandoCategorias::Criar { nome, tipo } => {
             let id = categorias::criar(conn, &nome, tipo.into())?;
@@ -329,7 +332,7 @@ fn comando_regras(conn: &Connection, comando: ComandoRegras, out: &mut Saida<'_>
                     ]
                 })
                 .collect();
-            out.escrever(&saida::tabela(&colunas, &linhas))
+            out.escrever(&formatacao::tabela(&colunas, &linhas))
         }
         ComandoRegras::Criar {
             palavra,

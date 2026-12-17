@@ -12,9 +12,9 @@ use rusqlite::Connection;
 
 use super::app::{Aviso, Efeito, mes_vizinho};
 use super::campo;
-use crate::cli::saida;
 use crate::erro::Resultado;
 use crate::exportadores::{self, FormatoExportacao};
+use crate::formatacao;
 use crate::modelos::Periodo;
 use crate::relatorios::{self, Conteudo, Parametros, Relatorio, TipoRelatorio};
 
@@ -165,13 +165,13 @@ impl TelaRelatorios {
             self.linhas.push(linha(&secao.titulo, TipoLinha::Titulo));
             match &secao.conteudo {
                 Conteudo::Pares(pares) => {
-                    for texto in saida::pares(pares).lines() {
+                    for texto in formatacao::pares(pares).lines() {
                         self.linhas.push(linha(texto, TipoLinha::Texto));
                     }
                 }
                 Conteudo::Tabela { colunas, linhas } => {
                     let vazia = linhas.is_empty();
-                    for (i, texto) in saida::tabela(colunas, linhas).lines().enumerate() {
+                    for (i, texto) in formatacao::tabela(colunas, linhas).lines().enumerate() {
                         let tipo = match i {
                             _ if vazia => TipoLinha::Nota,
                             0 => TipoLinha::Cabecalho,
