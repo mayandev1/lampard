@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Hook de pre-commit do Lampard: barra dados financeiros reais antes do commit.
+# Ative uma vez por clone com:  git config core.hooksPath .githooks
+exec "$(git rev-parse --show-toplevel)/scripts/verificar-privacidade.sh"

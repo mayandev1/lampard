@@ -569,7 +569,7 @@ mod testes {
 
     const EXTRATO: &str = "\
 Banco Fictício S.A.;;;
-Agência 0001 Conta 12345-6;;;
+Agência 0000 Conta 00000-0;;;
 Data;Histórico;Valor (R$);Categoria
 01/12/2026;Salário Empresa Exemplo;5.000,00;
 02/12/2026;Padaria Pão Quente;-12,50;

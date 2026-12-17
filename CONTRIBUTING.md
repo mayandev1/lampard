@@ -24,6 +24,9 @@ This is the most important rule of the project.
   (made-up names, descriptions, amounts and account numbers).
 - Fixtures go in `tests/fixtures/`, examples go in `examples/` — these are the only
   folders where `.csv` and `.xlsx` files can be committed.
+- Use obviously fake numbers for documents and accounts (`0000`, `00000-0`).
+  A fictitious value that must look real can be allowed with the comment
+  `privacidade: permitir` on the same line.
 - When reporting a bug with a file, reproduce it with an anonymized or fictitious sample.
 
 ### Development setup
@@ -42,6 +45,13 @@ This is the most important rule of the project.
    git switch -c feat/short-description
    ```
 
+4. Enable the privacy hook, which blocks commits containing databases,
+   statements, CPF/CNPJ, card or bank account numbers:
+
+   ```bash
+   git config core.hooksPath .githooks
+   ```
+
 ### Quality checks
 
 Every pull request must pass:
@@ -50,7 +60,11 @@ Every pull request must pass:
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+scripts/verificar-privacidade.sh --todos
 ```
+
+The same checks, plus `cargo audit`, run automatically in CI.
+Security problems are reported privately — see [SECURITY.md](SECURITY.md).
 
 Guidelines:
 
@@ -102,6 +116,9 @@ Esta é a regra mais importante do projeto.
   (nomes, descrições, valores e números de conta inventados).
 - Fixtures ficam em `tests/fixtures/` e exemplos em `examples/` — são as únicas
   pastas onde arquivos `.csv` e `.xlsx` podem ser versionados.
+- Use números claramente falsos para documentos e contas (`0000`, `00000-0`).
+  Um valor fictício que precise parecer real pode ser liberado com o comentário
+  `privacidade: permitir` na mesma linha.
 - Ao relatar um bug envolvendo um arquivo, reproduza-o com uma amostra anonimizada ou fictícia.
 
 ### Ambiente de desenvolvimento
@@ -120,6 +137,13 @@ Esta é a regra mais importante do projeto.
    git switch -c feat/descricao-curta
    ```
 
+4. Ative o hook de privacidade, que barra commits com bancos de dados,
+   extratos, CPF/CNPJ, números de cartão ou de conta bancária:
+
+   ```bash
+   git config core.hooksPath .githooks
+   ```
+
 ### Verificações de qualidade
 
 Todo pull request precisa passar em:
@@ -128,7 +152,11 @@ Todo pull request precisa passar em:
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+scripts/verificar-privacidade.sh --todos
 ```
+
+As mesmas verificações, mais o `cargo audit`, rodam automaticamente na CI.
+Problemas de segurança são relatados em privado — veja o [SECURITY.md](SECURITY.md).
 
 Diretrizes:
 
