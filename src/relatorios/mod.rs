@@ -66,7 +66,8 @@ impl TipoRelatorio {
         }
     }
 
-    fn titulo(self) -> &'static str {
+    /// Nome legível do relatório ("Resumo financeiro").
+    pub fn titulo(self) -> &'static str {
         match self {
             Self::Resumo => "Resumo financeiro",
             Self::Receitas => "Receitas",

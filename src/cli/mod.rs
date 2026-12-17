@@ -4,7 +4,8 @@
 //! saída. Nenhuma regra de negócio mora aqui.
 
 mod argumentos;
-mod saida;
+// Também usado pela TUI, para mostrar os relatórios com a mesma formatação.
+pub(crate) mod saida;
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};

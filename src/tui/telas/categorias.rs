@@ -175,6 +175,7 @@ fn desenhar_janela(frame: &mut Frame, area: Rect, tela: &TelaCategorias) {
                 frame,
                 area,
                 "Nova categoria",
+                "salvar",
                 &[
                     Campo {
                         rotulo: "Nome",
@@ -195,6 +196,7 @@ fn desenhar_janela(frame: &mut Frame, area: Rect, tela: &TelaCategorias) {
             frame,
             area,
             "Renomear categoria",
+            "salvar",
             &[Campo {
                 rotulo: "Nome",
                 valor: nome.clone(),
@@ -215,6 +217,7 @@ fn desenhar_janela(frame: &mut Frame, area: Rect, tela: &TelaCategorias) {
                 frame,
                 area,
                 &titulo,
+                "salvar",
                 &[
                     Campo {
                         rotulo: "Palavra-chave",

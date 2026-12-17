@@ -11,6 +11,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use rusqlite::Connection;
 
 use super::categorias::TelaCategorias;
+use super::relatorios::TelaRelatorios;
 use super::transacoes::TelaTransacoes;
 use crate::banco::transacoes::{self, Filtro};
 use crate::erro::{Erro, Resultado};
@@ -54,7 +55,7 @@ impl ItemMenu {
 
     /// Telas com conteúdo navegável, que recebem o foco com Enter.
     fn tem_conteudo(self) -> bool {
-        matches!(self, Self::Transacoes | Self::Categorias)
+        matches!(self, Self::Transacoes | Self::Categorias | Self::Relatorios)
     }
 }
 
@@ -107,6 +108,7 @@ pub struct App {
     pub dashboard: Dashboard,
     pub transacoes: TelaTransacoes,
     pub categorias: TelaCategorias,
+    pub relatorios: TelaRelatorios,
     /// O banco não tem nenhuma transação (primeiro uso).
     pub banco_vazio: bool,
     pub ajuda_aberta: bool,
@@ -134,6 +136,7 @@ impl App {
         let dashboard = carregar_dashboard(&conn, periodo)?;
         let transacoes = TelaTransacoes::nova(&conn, periodo)?;
         let categorias = TelaCategorias::nova(&conn)?;
+        let relatorios = TelaRelatorios::nova(&conn, periodo);
         Ok(Self {
             conn,
             selecionado: 0,
@@ -142,6 +145,7 @@ impl App {
             dashboard,
             transacoes,
             categorias,
+            relatorios,
             banco_vazio: ultima.is_empty(),
             ajuda_aberta: false,
             aviso: None,
@@ -175,6 +179,7 @@ impl App {
             let efeito = match self.item() {
                 ItemMenu::Transacoes => self.transacoes.tratar_tecla(&self.conn, tecla),
                 ItemMenu::Categorias => self.categorias.tratar_tecla(&mut self.conn, tecla),
+                ItemMenu::Relatorios => self.relatorios.tratar_tecla(&self.conn, tecla),
                 _ => Efeito::Voltar,
             };
             match efeito {
@@ -247,6 +252,7 @@ impl App {
             .map(|d| self.dashboard = d)
             .and_then(|()| self.transacoes.recarregar(&self.conn))
             .and_then(|()| self.categorias.recarregar(&self.conn));
+        self.relatorios.gerar(&self.conn);
         if let Err(erro) = resultado {
             self.aviso = Some(Aviso::Erro(format!(
                 "não foi possível atualizar as telas: {erro}"
@@ -473,5 +479,40 @@ pub(crate) mod testes {
             .collect();
         assert_eq!(nomes.len(), antes);
         assert!(nomes.contains(&"Serviços") && !nomes.contains(&"Transporte"));
+    }
+
+    #[test]
+    fn gravacao_em_uma_tela_atualiza_o_relatorio() {
+        let mut app = app_com_dados();
+        let texto = |app: &App| {
+            app.relatorios
+                .linhas
+                .iter()
+                .map(|l| l.texto.clone())
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        assert!(texto(&app).contains("Moradia"));
+
+        // Renomeia "Moradia" para "Casa" na tela de Categorias.
+        app.tratar_tecla(tecla(KeyCode::Char('4')));
+        app.tratar_tecla(tecla(KeyCode::Enter));
+        let tela = &mut app.categorias;
+        tela.selecionada = tela
+            .categorias
+            .iter()
+            .position(|c| c.categoria.nome == "Moradia")
+            .unwrap();
+        app.tratar_tecla(tecla(KeyCode::Char('r')));
+        for _ in 0.."Moradia".len() {
+            app.tratar_tecla(tecla(KeyCode::Backspace));
+        }
+        for c in "Casa".chars() {
+            app.tratar_tecla(tecla(KeyCode::Char(c)));
+        }
+        app.tratar_tecla(tecla(KeyCode::Enter));
+
+        assert!(texto(&app).contains("Casa"), "{}", texto(&app));
+        assert!(!texto(&app).contains("Moradia"));
     }
 }

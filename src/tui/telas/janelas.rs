@@ -56,7 +56,8 @@ pub struct Campo<'a> {
     pub dica: &'a str,
 }
 
-pub fn formulario(frame: &mut Frame, area: Rect, titulo: &str, campos: &[Campo]) {
+/// `acao` é o verbo do Enter no rodapé da janela ("salvar", "exportar"…).
+pub fn formulario(frame: &mut Frame, area: Rect, titulo: &str, acao: &str, campos: &[Campo]) {
     let largura_rotulo = campos
         .iter()
         .map(|c| c.rotulo.chars().count())
@@ -70,7 +71,7 @@ pub fn formulario(frame: &mut Frame, area: Rect, titulo: &str, campos: &[Campo])
     let bloco = Block::bordered()
         .border_style(estilo::borda(true))
         .title(Span::styled(format!(" {titulo} "), estilo::TITULO))
-        .title_bottom(Line::from(" Enter salvar · Esc cancelar ").centered())
+        .title_bottom(Line::from(format!(" Enter {acao} · Esc cancelar ")).centered())
         .padding(Padding::new(1, 1, 1, 0));
     let interno = bloco.inner(caixa);
     frame.render_widget(bloco, caixa);

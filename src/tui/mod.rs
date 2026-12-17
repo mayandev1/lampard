@@ -16,6 +16,7 @@ mod app;
 mod campo;
 mod categorias;
 mod estilo;
+mod relatorios;
 mod telas;
 mod transacoes;
 

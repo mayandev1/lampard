@@ -3,6 +3,7 @@
 mod categorias;
 mod dashboard;
 mod janelas;
+mod relatorios;
 mod transacoes;
 
 use ratatui::Frame;
@@ -13,6 +14,7 @@ use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 use super::app::{App, Aviso, Foco, ItemMenu};
 use super::categorias::{Modo as ModoCategorias, Painel};
 use super::estilo;
+use super::relatorios::Modo as ModoRelatorios;
 use super::transacoes::Modo;
 
 /// Abaixo deste tamanho o layout não cabe; mostra-se um aviso.
@@ -38,6 +40,7 @@ pub fn desenhar(frame: &mut Frame, app: &App) {
         ItemMenu::Dashboard => dashboard::desenhar(frame, conteudo, app),
         ItemMenu::Transacoes => transacoes::desenhar(frame, conteudo, app),
         ItemMenu::Categorias => categorias::desenhar(frame, conteudo, app),
+        ItemMenu::Relatorios => relatorios::desenhar(frame, conteudo, app),
         ItemMenu::Sair => desenhar_texto(
             frame,
             conteudo,
@@ -148,10 +151,34 @@ fn atalhos(app: &App) -> Vec<&'static str> {
             (ModoCategorias::Confirmar(_), _) => vec!["s confirmar", "n ou Esc cancelar"],
         };
     }
+    if app.foco == Foco::Conteudo && app.item() == ItemMenu::Relatorios {
+        return match app.relatorios.modo {
+            ModoRelatorios::Normal => vec![
+                "↑↓ rolar",
+                "Tab relatório",
+                "←→ período",
+                "p mês/ano/tudo",
+                "d detalhes",
+                "e exportar",
+                "Esc menu",
+            ],
+            ModoRelatorios::Exportar { .. } => vec![
+                "digite o caminho",
+                "←→ formato",
+                "Enter exportar",
+                "Esc cancelar",
+            ],
+            ModoRelatorios::ConfirmarSobrescrever { .. } => {
+                vec!["s substituir", "n ou Esc voltar"]
+            }
+        };
+    }
     let mut lista = vec!["↑↓ menu", "1-7 ir"];
     match app.item() {
         ItemMenu::Dashboard => lista.push("←→ mês"),
-        ItemMenu::Transacoes | ItemMenu::Categorias => lista.push("Enter abrir"),
+        ItemMenu::Transacoes | ItemMenu::Categorias | ItemMenu::Relatorios => {
+            lista.push("Enter abrir");
+        }
         ItemMenu::Sair => lista.push("Enter sair"),
         _ => {}
     }
@@ -174,7 +201,6 @@ fn desenhar_texto(frame: &mut Frame, area: Rect, titulo: &str, linhas: Vec<Line>
 fn desenhar_em_construcao(frame: &mut Frame, area: Rect, item: ItemMenu) {
     let comando = match item {
         ItemMenu::Importar => "lampard importar ARQUIVO",
-        ItemMenu::Relatorios => "lampard relatorio resumo",
         _ => "lampard banco info",
     };
     desenhar_texto(
@@ -222,6 +248,16 @@ fn desenhar_ajuda(frame: &mut Frame, area: Rect, item: ItemMenu) {
                 ("n  e  x", "regra: nova / editar / excluir"),
                 ("espaço", "ativar ou desativar a regra"),
                 ("a", "reaplicar as regras às transações"),
+            ],
+        )),
+        ItemMenu::Relatorios => Some((
+            "Relatórios",
+            &[
+                ("↑↓ PgUp PgDn", "rolar o texto"),
+                ("Tab", "próximo relatório (Shift+Tab volta)"),
+                ("← →  p", "mudar o período / mês, ano ou tudo"),
+                ("d", "mostrar ou ocultar a lista de transações"),
+                ("e", "exportar em PDF, CSV ou JSON"),
             ],
         )),
         _ => None,
@@ -307,10 +343,10 @@ pub(crate) mod testes {
     #[test]
     fn telas_futuras_indicam_o_comando_da_cli() {
         let mut app = app_com_dados();
-        app.tratar_tecla(tecla(KeyCode::Char('5')));
+        app.tratar_tecla(tecla(KeyCode::Char('2')));
         let tela = texto_da_tela(&app, 100, 30);
         assert!(tela.contains("próxima versão"), "{tela}");
-        assert!(tela.contains("lampard relatorio resumo"));
+        assert!(tela.contains("lampard importar ARQUIVO"));
         assert!(!tela.contains("←→ mês"), "atalho do dashboard fora dele");
     }
 
