@@ -6,6 +6,7 @@
 
 use super::{Celula, LinhaBruta};
 use crate::erro::{Erro, Resultado};
+use crate::texto::limpar_celula;
 
 /// Lê o conteúdo de um CSV. Com `separador = None`, ele é detectado.
 pub fn ler(bytes: &[u8], separador: Option<char>) -> Resultado<Vec<LinhaBruta>> {
@@ -34,14 +35,7 @@ pub fn ler(bytes: &[u8], separador: Option<char>) -> Resultado<Vec<LinhaBruta>> 
             .map_or(0, |p| linha_real(texto.as_bytes(), p));
         let celulas = registro
             .iter()
-            .map(|c| {
-                let c = c.trim();
-                if c.is_empty() {
-                    Celula::Vazia
-                } else {
-                    Celula::Texto(c.to_string())
-                }
-            })
+            .map(|c| limpar_celula(c).map_or(Celula::Vazia, Celula::Texto))
             .collect();
         linhas.push(LinhaBruta { numero, celulas });
     }
@@ -174,6 +168,19 @@ mod testes {
             textos(&ler(com_bom.as_bytes(), None).unwrap())[0][0],
             "Data"
         );
+    }
+
+    #[test]
+    fn remove_sequencias_de_terminal_das_celulas() {
+        // ESC [2J limparia a tela; ESC ]0;... mudaria o título da janela.
+        let csv = "Data;Descrição;Valor\n01/12/2026;Loja\u{1b}[2J\u{1b}]0;x\u{7};\u{1b}\n";
+        let linhas = ler(csv.as_bytes(), None).unwrap();
+        assert_eq!(
+            textos(&linhas)[1],
+            vec!["01/12/2026", "Loja [2J ]0", "x", ""]
+        );
+        assert_eq!(linhas[1].celulas.len(), 4);
+        assert_eq!(linhas[1].celulas[3], Celula::Vazia, "só ESC vira vazia");
     }
 
     #[test]

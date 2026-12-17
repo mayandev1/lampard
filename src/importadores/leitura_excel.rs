@@ -8,6 +8,7 @@ use rust_decimal::Decimal;
 
 use super::{Celula, LinhaBruta};
 use crate::erro::{Erro, Resultado};
+use crate::texto::limpar_celula;
 
 /// Lê a aba indicada (ou a primeira) da planilha.
 pub fn ler(caminho: &Path, aba: Option<&str>) -> Resultado<Vec<LinhaBruta>> {
@@ -54,8 +55,7 @@ pub fn ler(caminho: &Path, aba: Option<&str>) -> Resultado<Vec<LinhaBruta>> {
 fn converter(dado: &Data) -> Celula {
     match dado {
         Data::Empty => Celula::Vazia,
-        Data::String(s) if s.trim().is_empty() => Celula::Vazia,
-        Data::String(s) => Celula::Texto(s.trim().to_string()),
+        Data::String(s) => limpar_celula(s).map_or(Celula::Vazia, Celula::Texto),
         Data::Int(i) => Celula::Numero(Decimal::from(*i)),
         Data::Float(f) => numero_de_float(*f),
         Data::Bool(b) => Celula::Texto(b.to_string()),

@@ -2,7 +2,11 @@
 //!
 //! Os arquivos exportados contêm dados financeiros: são criados com
 //! permissão `0600` e nunca sobrescrevem um arquivo existente sem pedido
-//! explícito.
+//! explícito. Ao sobrescrever, a permissão também volta a ser `0600`.
+//!
+//! No CSV, textos vindos dos extratos (descrição, categoria, conta) que
+//! começam como fórmula (`=`, `+`, `-`, `@`) ganham um apóstrofo na frente,
+//! para que planilhas não os executem ao abrir o arquivo.
 
 mod pdf;
 
@@ -95,6 +99,15 @@ pub fn exportar(
     let mut arquivo = opcoes
         .open(destino)
         .map_err(Erro::no_arquivo("criar", destino))?;
+    // `mode` só vale para arquivos novos: um arquivo sobrescrito manteria a
+    // permissão antiga, talvez legível por outros usuários.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        arquivo
+            .set_permissions(std::fs::Permissions::from_mode(0o600))
+            .map_err(Erro::no_arquivo("ajustar a permissão de", destino))?;
+    }
     arquivo
         .write_all(&conteudo)
         .and_then(|()| arquivo.sync_all())
@@ -172,11 +185,11 @@ fn gerar_csv(r: &Relatorio) -> Resultado<Vec<u8>> {
                 for t in &r.transacoes {
                     escrever(vec![
                         t.data.format("%d/%m/%Y").to_string(),
-                        t.descricao.clone(),
-                        t.categoria.clone().unwrap_or_default(),
+                        texto_seguro(&t.descricao),
+                        texto_seguro(t.categoria.as_deref().unwrap_or_default()),
                         t.tipo.to_string(),
                         numero(t.valor_com_sinal()),
-                        t.conta.clone().unwrap_or_default(),
+                        texto_seguro(t.conta.as_deref().unwrap_or_default()),
                     ])?;
                 }
             }
@@ -191,7 +204,7 @@ fn gerar_csv(r: &Relatorio) -> Resultado<Vec<u8>> {
                 for c in &r.categorias {
                     escrever(vec![
                         c.tipo.to_string(),
-                        c.categoria.clone(),
+                        texto_seguro(&c.categoria),
                         c.quantidade.to_string(),
                         numero(c.total),
                         numero(c.percentual),
@@ -244,7 +257,7 @@ fn gerar_csv(r: &Relatorio) -> Resultado<Vec<u8>> {
                     }
                     for v in &c.categorias {
                         escrever(vec![
-                            v.categoria.clone(),
+                            texto_seguro(&v.categoria),
                             v.tipo.to_string(),
                             numero(v.variacao.anterior),
                             numero(v.variacao.atual),
@@ -258,6 +271,17 @@ fn gerar_csv(r: &Relatorio) -> Resultado<Vec<u8>> {
         csv.flush()?;
     }
     Ok(saida)
+}
+
+/// Neutraliza injeção de fórmulas em planilhas (CSV injection): um texto
+/// como `=HIPERLINK(...)` vindo de um extrato seria executado pelo Excel ou
+/// LibreOffice. O apóstrofo faz a planilha tratá-lo como texto.
+fn texto_seguro(texto: &str) -> String {
+    if texto.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{texto}")
+    } else {
+        texto.to_string()
+    }
 }
 
 fn campos(nomes: &[&str]) -> Vec<String> {
@@ -376,6 +400,44 @@ mod testes {
             let modo = std::fs::metadata(&destino).unwrap().permissions().mode() & 0o777;
             assert_eq!(modo, 0o600);
         }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn sobrescrever_restaura_a_permissao_privada() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = PastaTemporaria::nova();
+        let destino = tmp.caminho().join("aberto.csv");
+        std::fs::write(&destino, "antigo").unwrap();
+        std::fs::set_permissions(&destino, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        let r = relatorio(TipoRelatorio::Resumo);
+        exportar(&r, FormatoExportacao::Csv, &destino, true).unwrap();
+        let modo = std::fs::metadata(&destino).unwrap().permissions().mode() & 0o777;
+        assert_eq!(modo, 0o600);
+    }
+
+    #[test]
+    fn csv_neutraliza_formulas_vindas_dos_extratos() {
+        let mut r = relatorio(TipoRelatorio::Historico);
+        r.transacoes.truncate(1);
+        r.transacoes[0].descricao = "=HYPERLINK(\"http://exemplo.invalido\")".into();
+        r.transacoes[0].categoria = Some("+Lazer".into());
+        r.transacoes[0].conta = Some("@conta".into());
+        let bytes = gerar(&r, FormatoExportacao::Csv).unwrap();
+        let texto = String::from_utf8(bytes[3..].to_vec()).unwrap();
+        let linha = texto.lines().nth(1).unwrap();
+        assert!(linha.contains(";\"'=HYPERLINK(\"\"http"), "{linha}");
+        assert!(linha.contains(";'+Lazer;"), "{linha}");
+        assert!(linha.ends_with(";'@conta"), "{linha}");
+        assert!(
+            linha.contains(";5000,00;"),
+            "números continuam números: {linha}"
+        );
+
+        assert_eq!(texto_seguro("-150"), "'-150");
+        assert_eq!(texto_seguro("Mercado"), "Mercado");
+        assert_eq!(texto_seguro(""), "");
     }
 
     #[test]

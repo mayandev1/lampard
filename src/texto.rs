@@ -31,6 +31,34 @@ fn remover_acento(c: char) -> char {
     }
 }
 
+/// Limpa o texto de uma célula importada: troca caracteres de controle e de
+/// direção de texto por espaço e remove espaços das pontas. Devolve `None`
+/// se não sobrar nada.
+///
+/// Extratos vêm de fora: um caractere `ESC` numa descrição viraria um
+/// comando para o terminal ao listar as transações, e marcas de direção
+/// (como `U+202E`) fazem o texto aparecer diferente do que está gravado.
+///
+/// ```
+/// use lampard::texto::limpar_celula;
+/// assert_eq!(limpar_celula(" Loja\u{1b}[2J X ").as_deref(), Some("Loja [2J X"));
+/// assert_eq!(limpar_celula("\t\r\n"), None);
+/// ```
+pub fn limpar_celula(texto: &str) -> Option<String> {
+    let limpo: String = texto
+        .chars()
+        .map(|c| if perigoso(c) { ' ' } else { c })
+        .collect();
+    let limpo = limpo.trim();
+    (!limpo.is_empty()).then(|| limpo.to_string())
+}
+
+/// Caracteres de controle (C0, C1, DEL) e de formatação bidirecional.
+fn perigoso(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
 /// Indica se `palavra` aparece em `texto` como palavra inteira (ou expressão
 /// inteira), considerando ambos já normalizados.
 ///
@@ -58,6 +86,29 @@ mod testes {
             "acougue pao de acucar"
         );
         assert_eq!(normalizar(""), "");
+    }
+
+    #[test]
+    fn limpa_controles_e_direcao_de_texto() {
+        assert_eq!(limpar_celula("Padaria").as_deref(), Some("Padaria"));
+        assert_eq!(
+            limpar_celula("PIX\u{1b}]0;titulo\u{7}Fulano").as_deref(),
+            Some("PIX ]0;titulo Fulano")
+        );
+        assert_eq!(
+            limpar_celula("Loja \u{202E}fdp.exe").as_deref(),
+            Some("Loja  fdp.exe")
+        );
+        assert_eq!(
+            limpar_celula("\u{9b}31m").as_deref(),
+            Some("31m"),
+            "CSI de 8 bits"
+        );
+        assert_eq!(
+            limpar_celula("Café ☕ São João").as_deref(),
+            Some("Café ☕ São João")
+        );
+        assert_eq!(limpar_celula("   "), None);
     }
 
     #[test]

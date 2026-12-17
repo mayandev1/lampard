@@ -6,6 +6,8 @@
 //! - chaves estrangeiras **ativadas** (o SQLite vem com elas desligadas);
 //! - modo WAL, mais resistente a corrupção em caso de queda;
 //! - espera de até 5 s quando o banco estiver ocupado;
+//! - `secure_delete`: dados apagados são sobrescritos com zeros, em vez de
+//!   ficarem recuperáveis nas páginas livres do arquivo;
 //! - esquema migrado para a versão atual;
 //! - arquivo e pasta acessíveis somente pelo usuário (`0600` / `0700`).
 
@@ -130,7 +132,9 @@ pub fn versao_dados(conn: &Connection) -> Resultado<i64> {
 }
 
 fn configurar(conn: &Connection) -> Resultado<()> {
-    conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")?;
+    conn.execute_batch(
+        "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;",
+    )?;
     // `journal_mode` devolve o modo resultante; em memória ele continua "memory".
     let _modo: String = conn.query_row("PRAGMA journal_mode = WAL", [], |l| l.get(0))?;
     Ok(())
@@ -185,6 +189,15 @@ mod testes {
     use super::*;
     use crate::modelos::TipoTransacao as Tipo;
     use crate::testes_util::PastaTemporaria;
+
+    #[test]
+    fn apaga_dados_de_forma_segura() {
+        let conn = abrir_em_memoria().unwrap();
+        let ativo: i64 = conn
+            .query_row("PRAGMA secure_delete", [], |l| l.get(0))
+            .unwrap();
+        assert_eq!(ativo, 1);
+    }
 
     #[test]
     fn versao_dados_muda_so_com_gravacao_de_outra_conexao() {
