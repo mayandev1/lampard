@@ -3,14 +3,14 @@
 **Local-first financial reports in your terminal — CLI and TUI, written in Rust.**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Status: early development](https://img.shields.io/badge/status-early%20development-orange.svg)
+[![CI](https://github.com/mayandev1/lampard/actions/workflows/ci.yml/badge.svg)](https://github.com/mayandev1/lampard/actions/workflows/ci.yml)
+![Version: 0.1.0](https://img.shields.io/badge/version-0.1.0-green.svg)
 
 🇧🇷 [Leia em português](README.pt-BR.md)
 
 ---
 
-> ⚠️ **Early development.** The command-line interface (CLI) already works; the
-> interactive terminal interface (TUI) is in progress. Expect breaking changes until v0.1.0.
+> **Version 0.1.0** — first release. See what's included in the [CHANGELOG](CHANGELOG.md).
 
 ## About
 
@@ -43,8 +43,16 @@ so **the source code, commands and messages are written in Brazilian Portuguese*
 Lampard handles personal financial data, so privacy is a design requirement:
 
 - Everything runs locally; nothing is sent over the network.
-- The repository's `.gitignore` blocks databases, statements, spreadsheets and reports by default.
+- The database, backups and exports are readable only by your user (`0600`),
+  and deleted data is overwritten (`secure_delete`).
+- Imported statements are sanitized (no terminal escape sequences) and exported
+  CSV files are protected against spreadsheet formula injection.
+- The repository's `.gitignore`, a pre-commit hook and CI block databases, statements,
+  CPF/CNPJ, card and bank account numbers from ever being committed.
 - Examples and tests use **fictitious data only**.
+
+The database is not encrypted: use full-disk encryption to protect it at rest.
+See [SECURITY.md](SECURITY.md) for the threat model and how to report a vulnerability.
 
 ## Tech stack
 
@@ -52,7 +60,7 @@ Lampard handles personal financial data, so privacy is a design requirement:
 |---|---|
 | Language | [Rust](https://www.rust-lang.org/) (stable) |
 | CLI | [clap](https://crates.io/crates/clap) |
-| TUI (in progress) | [ratatui](https://crates.io/crates/ratatui) + [crossterm](https://crates.io/crates/crossterm) |
+| TUI | [ratatui](https://crates.io/crates/ratatui) + [crossterm](https://crates.io/crates/crossterm) |
 | Database | SQLite (bundled) via [rusqlite](https://crates.io/crates/rusqlite) |
 | Money | [rust_decimal](https://crates.io/crates/rust_decimal) — stored as integer cents |
 | Dates | [chrono](https://crates.io/crates/chrono) |
@@ -102,9 +110,44 @@ lampard transacoes categorizar 42 Lazer
 # Backup
 lampard backup criar
 
-# Interactive terminal interface (work in progress: dashboard, transactions, categories, rules and reports)
+# Interactive terminal interface
 lampard tui
 ```
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `importar <file>` | Imports CSV/XLSX/XLS. Options: `--previa`, `--sim`, `--mapear field=column`, `--separador`, `--aba`, `--conta`, `--positivo-e-despesa`, `--incluir-duplicadas` |
+| `importacoes` | Import history |
+| `transacoes listar` | Lists transactions with filters: `--periodo`, `--mes/--ano`, `--de/--ate`, `--tipo`, `--categoria`, `--busca`, `--limite` |
+| `transacoes categorizar <id> <category>` | Manual reclassification (kept when rules are reapplied) |
+| `transacoes recategorizar` | Reapplies the rules (`--incluir-manuais` for all) |
+| `categorias listar \| criar \| renomear \| excluir` | Manages categories (`excluir --mover-para` keeps the links) |
+| `regras listar \| criar \| editar \| excluir` | Keyword categorization rules, with priority |
+| `relatorio <type>` | `resumo`, `receitas`, `despesas`, `categorias`, `mensal`, `comparacao`, `historico` |
+| `exportar -f <csv\|json\|pdf>` | Exports a report (`-r <type>`, `-o <file>`, `--sobrescrever`) |
+| `backup criar \| restaurar` | Consistent backup and restore (with an automatic safety copy) |
+| `banco info \| verificar` | Database info and integrity check |
+| `tui` | Interactive terminal interface |
+
+### TUI
+
+`lampard tui` opens a dashboard with seven screens: **Dashboard**, **Transações**
+(transactions), **Categorias** (categories and rules), **Relatórios** (reports),
+**Importar** (import), **Configurações** (settings) and **Sair** (quit).
+Press `?` on any screen to see its shortcuts.
+
+| Keys | Action |
+|---|---|
+| `↑ ↓` `Tab` / `1`–`7` | Move through the menu / jump to a screen |
+| `Enter` / `Esc` | Enter a screen / back to the menu |
+| `← →` | Previous / next month (dashboard, transactions, reports) |
+| `/` | Search transactions by description |
+| `e` | Export the current report (PDF, CSV or JSON) |
+| `q` / `Ctrl+C` | Quit |
+
+The TUI notices changes made by the CLI (or another process) and refreshes itself.
 
 Data is stored in `~/.local/share/lampard/lampard.db` (override with `--banco` or `LAMPARD_BANCO`).
 
@@ -126,6 +169,9 @@ src/
 migracoes/             # versioned SQL migrations (embedded in the binary)
 tests/                 # integration and end-to-end tests
 examples/              # fictitious sample data
+scripts/               # verificar-privacidade.sh: blocks real data (hook and CI)
+.githooks/             # pre-commit hook (enable with: git config core.hooksPath .githooks)
+.github/               # CI (fmt, clippy, tests, privacy, cargo audit) and Dependabot
 ```
 
 ## Contributing
@@ -134,6 +180,7 @@ Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and ou
 [Code of Conduct](CODE_OF_CONDUCT.md) before opening an issue or pull request.
 
 **Never include real financial data in issues, pull requests, tests or examples.**
+Security issues are reported privately — see [SECURITY.md](SECURITY.md).
 
 ## License
 

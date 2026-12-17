@@ -3,14 +3,14 @@
 **Relatórios financeiros locais e privados no seu terminal — CLI e TUI, escrito em Rust.**
 
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg)](LICENSE)
-![Status: em desenvolvimento](https://img.shields.io/badge/status-em%20desenvolvimento-orange.svg)
+[![CI](https://github.com/mayandev1/lampard/actions/workflows/ci.yml/badge.svg)](https://github.com/mayandev1/lampard/actions/workflows/ci.yml)
+![Versão: 0.1.0](https://img.shields.io/badge/vers%C3%A3o-0.1.0-green.svg)
 
 🇺🇸 [Read in English](README.md)
 
 ---
 
-> ⚠️ **Em desenvolvimento inicial.** A interface de linha de comando (CLI) já funciona; a
-> interface interativa (TUI) está em construção. Mudanças incompatíveis podem ocorrer até a v0.1.0.
+> **Versão 0.1.0** — primeira versão. Veja o que ela inclui no [CHANGELOG](CHANGELOG.md).
 
 ## Sobre
 
@@ -43,8 +43,16 @@ por isso **o código-fonte, os comandos e as mensagens são escritos em portugu�
 O Lampard lida com dados financeiros pessoais, então a privacidade é um requisito de projeto:
 
 - Tudo roda localmente; nada é enviado pela rede.
-- O `.gitignore` do repositório bloqueia por padrão bancos de dados, extratos, planilhas e relatórios.
+- Banco, backups e exportações só podem ser lidos pelo seu usuário (`0600`), e
+  dados apagados são sobrescritos (`secure_delete`).
+- Extratos importados são higienizados (sem sequências de controle do terminal) e
+  CSVs exportados são protegidos contra injeção de fórmulas em planilhas.
+- O `.gitignore`, um hook de pre-commit e a CI impedem que bancos, extratos,
+  CPF/CNPJ, números de cartão e de conta bancária sejam versionados.
 - Exemplos e testes usam **somente dados fictícios**.
+
+O banco não é criptografado: use criptografia de disco para protegê-lo.
+Veja o [SECURITY.md](SECURITY.md) para o modelo de ameaças e como relatar uma vulnerabilidade.
 
 ## Tecnologias
 
@@ -52,7 +60,7 @@ O Lampard lida com dados financeiros pessoais, então a privacidade é um requis
 |---|---|
 | Linguagem | [Rust](https://www.rust-lang.org/) (estável) |
 | CLI | [clap](https://crates.io/crates/clap) |
-| TUI (em construção) | [ratatui](https://crates.io/crates/ratatui) + [crossterm](https://crates.io/crates/crossterm) |
+| TUI | [ratatui](https://crates.io/crates/ratatui) + [crossterm](https://crates.io/crates/crossterm) |
 | Banco de dados | SQLite (embutido) via [rusqlite](https://crates.io/crates/rusqlite) |
 | Valores monetários | [rust_decimal](https://crates.io/crates/rust_decimal) — gravados em centavos inteiros |
 | Datas | [chrono](https://crates.io/crates/chrono) |
@@ -102,7 +110,7 @@ lampard transacoes categorizar 42 Lazer
 # Backup
 lampard backup criar
 
-# Interface interativa no terminal (em construção: dashboard, transações, categorias, regras e relatórios)
+# Interface interativa no terminal
 lampard tui
 ```
 
@@ -121,9 +129,26 @@ lampard tui
 | `exportar -f <csv\|json\|pdf>` | Exporta um relatório (`-r <tipo>`, `-o <arquivo>`, `--sobrescrever`) |
 | `backup criar \| restaurar` | Backup consistente e restauração (com cópia de segurança automática) |
 | `banco info \| verificar` | Dados do banco e verificação de integridade |
-| `tui` | Interface interativa no terminal (em construção: dashboard, transações com busca e recategorização, categorias e regras, relatórios com exportação; `?` mostra os atalhos) |
+| `tui` | Interface interativa no terminal |
 
 Os dados ficam em `~/.local/share/lampard/lampard.db` (altere com `--banco` ou `LAMPARD_BANCO`).
+
+### TUI
+
+`lampard tui` abre um painel com sete telas: **Dashboard**, **Transações**,
+**Categorias** (categorias e regras), **Relatórios**, **Importar**, **Configurações**
+e **Sair**. Pressione `?` em qualquer tela para ver os atalhos dela.
+
+| Teclas | Ação |
+|---|---|
+| `↑ ↓` `Tab` / `1`–`7` | Navegar no menu / ir direto a uma tela |
+| `Enter` / `Esc` | Entrar na tela / voltar ao menu |
+| `← →` | Mês anterior / seguinte (dashboard, transações, relatórios) |
+| `/` | Buscar transações pela descrição |
+| `e` | Exportar o relatório atual (PDF, CSV ou JSON) |
+| `q` / `Ctrl+C` | Sair |
+
+A TUI percebe mudanças feitas pela CLI (ou por outro processo) e se atualiza sozinha.
 
 ## Estrutura do projeto
 
@@ -143,6 +168,9 @@ src/
 migracoes/             # migrações SQL versionadas (embutidas no binário)
 tests/                 # testes de integração e de ponta a ponta
 examples/              # dados fictícios de exemplo
+scripts/               # verificar-privacidade.sh: barra dados reais (hook e CI)
+.githooks/             # hook de pre-commit (ative com: git config core.hooksPath .githooks)
+.github/               # CI (fmt, clippy, testes, privacidade, cargo audit) e Dependabot
 ```
 
 ## Como contribuir
@@ -151,6 +179,7 @@ Contribuições são bem-vindas! Leia o [CONTRIBUTING.md](CONTRIBUTING.md) e o n
 [Código de Conduta](CODE_OF_CONDUCT.md) antes de abrir uma issue ou pull request.
 
 **Nunca inclua dados financeiros reais em issues, pull requests, testes ou exemplos.**
+Problemas de segurança são relatados em privado — veja o [SECURITY.md](SECURITY.md).
 
 ## Licença
 
