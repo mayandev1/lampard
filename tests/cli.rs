@@ -288,3 +288,115 @@ fn tui_sem_terminal_falha_com_mensagem_clara() {
         "nenhuma sequência de controle na saída"
     );
 }
+
+#[test]
+fn regras_listar_editar_e_excluir() {
+    let tmp = PastaTemporaria::nova("cli-regras");
+    let p = tmp.caminho();
+    let criada = lampard(p, &["regras", "criar", "academia", "--categoria", "Saúde"]);
+    assert!(criada.status.success(), "{}", erro(&criada));
+    let lista = texto(&lampard(p, &["regras", "listar"]));
+    let linha = lista
+        .lines()
+        .find(|l| l.contains("academia"))
+        .unwrap_or_else(|| panic!("{lista}"));
+    let id = linha.split_whitespace().next().unwrap().to_string();
+
+    let editada = lampard(
+        p,
+        &[
+            "regras",
+            "editar",
+            &id,
+            "--palavra",
+            "smart fit",
+            "--categoria",
+            "Lazer",
+            "--prioridade",
+            "3",
+            "--desativar",
+        ],
+    );
+    assert!(editada.status.success(), "{}", erro(&editada));
+    assert!(
+        texto(&editada).contains("\"smart fit\" → Lazer (prioridade 3, inativa)"),
+        "{}",
+        texto(&editada)
+    );
+
+    assert!(lampard(p, &["regras", "excluir", &id]).status.success());
+    assert!(!texto(&lampard(p, &["regras", "listar"])).contains("smart fit"));
+    let de_novo = lampard(p, &["regras", "excluir", &id]);
+    assert!(!de_novo.status.success(), "regra já excluída");
+}
+
+#[test]
+fn incluir_duplicadas_importa_de_novo() {
+    let tmp = PastaTemporaria::nova("cli-duplicadas");
+    let p = tmp.caminho();
+    importar_exemplo(p);
+    let extrato = extrato_exemplo();
+    let saida = lampard(
+        p,
+        &[
+            "importar",
+            extrato.to_str().unwrap(),
+            "--incluir-duplicadas",
+            "--sim",
+        ],
+    );
+    assert!(
+        texto(&saida).contains("32 importada(s), 0 duplicada(s) ignorada(s)"),
+        "{}",
+        texto(&saida)
+    );
+}
+
+#[test]
+fn periodos_por_ano_intervalo_aberto_e_limite() {
+    let tmp = PastaTemporaria::nova("cli-periodos");
+    let p = tmp.caminho();
+    importar_exemplo(p);
+
+    let ano = texto(&lampard(p, &["relatorio", "--ano", "2026"]));
+    assert!(ano.contains("Resumo financeiro — 2026"), "{ano}");
+
+    // Só --de: vai até hoje (datas já passadas, para não depender do dia
+    // em que o teste roda). Só --ate: desde o começo.
+    let desde = texto(&lampard(
+        p,
+        &[
+            "transacoes",
+            "listar",
+            "--de",
+            "01/11/2026",
+            "--limite",
+            "100",
+        ],
+    ));
+    assert!(
+        desde.contains("/11/2026") && !desde.contains("/10/2026"),
+        "{desde}"
+    );
+    let ate = texto(&lampard(
+        p,
+        &[
+            "transacoes",
+            "listar",
+            "--ate",
+            "31/10/2026",
+            "--limite",
+            "100",
+        ],
+    ));
+    assert!(
+        ate.contains("/10/2026") && !ate.contains("/11/2026"),
+        "{ate}"
+    );
+
+    let limitada = texto(&lampard(p, &["transacoes", "listar", "--limite", "2"]));
+    assert!(
+        limitada.contains("limite de 2 linha(s) atingido"),
+        "{limitada}"
+    );
+}

@@ -92,4 +92,54 @@ mod testes {
             Celula::Numero(Decimal::new(-12505, 1))
         );
     }
+
+    #[test]
+    fn converte_cada_tipo_de_celula() {
+        use calamine::CellErrorType;
+        assert_eq!(converter(&Data::Empty), Celula::Vazia);
+        assert_eq!(converter(&Data::String("   ".into())), Celula::Vazia);
+        assert_eq!(
+            converter(&Data::String("  Mercado ".into())),
+            Celula::Texto("Mercado".into())
+        );
+        // Inteiros aparecem em planilhas .xls antigas.
+        assert_eq!(
+            converter(&Data::Int(-42)),
+            Celula::Numero(Decimal::from(-42))
+        );
+        assert_eq!(converter(&Data::Bool(true)), Celula::Texto("true".into()));
+        assert_eq!(
+            converter(&Data::DateTimeIso("2026-12-01T10:00:00".into())),
+            Celula::Texto("2026-12-01T10:00:00".into())
+        );
+        // Uma célula com erro de fórmula (#DIV/0!) vira texto e, na coluna de
+        // valor, a linha é rejeitada com a mensagem de valor inválido.
+        assert!(matches!(
+            converter(&Data::Error(CellErrorType::Div0)),
+            Celula::Texto(t) if t.starts_with("#ERRO")
+        ));
+        assert!(matches!(numero_de_float(f64::NAN), Celula::Texto(_)));
+        assert!(matches!(numero_de_float(f64::INFINITY), Celula::Texto(_)));
+    }
+
+    #[test]
+    fn planilha_danificada_ou_aba_inexistente() {
+        let pasta = crate::testes_util::PastaTemporaria::nova();
+        let danificada = pasta.caminho().join("extrato.xlsx");
+        std::fs::write(&danificada, b"PK\x03\x04 isto nao e um zip valido").unwrap();
+        let erro = ler(&danificada, None).unwrap_err().to_string();
+        assert!(
+            erro.starts_with("não foi possível ler a planilha"),
+            "{erro}"
+        );
+        assert!(erro.contains("extrato.xlsx"));
+
+        let valida = pasta.caminho().join("valida.xlsx");
+        let mut planilha = rust_xlsxwriter::Workbook::new();
+        planilha.add_worksheet().set_name("Dezembro").unwrap();
+        planilha.save(&valida).unwrap();
+        let erro = ler(&valida, Some("Janeiro")).unwrap_err().to_string();
+        assert!(erro.contains("a aba \"Janeiro\" não existe"), "{erro}");
+        assert!(erro.contains("Dezembro"), "lista as abas: {erro}");
+    }
 }

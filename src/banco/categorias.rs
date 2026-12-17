@@ -216,6 +216,29 @@ mod testes {
     use crate::banco::abrir_em_memoria;
 
     #[test]
+    fn exclusao_nao_move_para_a_propria_categoria() {
+        let mut conn = abrir_em_memoria().unwrap();
+        let id = criar(&conn, "Pets", TipoTransacao::Despesa).unwrap();
+        let erro = excluir(&mut conn, id, Some(id)).unwrap_err().to_string();
+        assert!(erro.contains("precisa ser diferente"), "{erro}");
+        assert!(buscar(&conn, id).is_ok(), "nada foi excluído");
+    }
+
+    #[test]
+    fn nome_tem_limite_de_60_caracteres() {
+        let conn = abrir_em_memoria().unwrap();
+        let limite = "ç".repeat(60);
+        assert!(
+            criar(&conn, &limite, TipoTransacao::Despesa).is_ok(),
+            "60 cabem"
+        );
+        let erro = criar(&conn, &"ç".repeat(61), TipoTransacao::Despesa)
+            .unwrap_err()
+            .to_string();
+        assert!(erro.contains("no máximo 60"), "{erro}");
+    }
+
+    #[test]
     fn categorias_padrao_existem() {
         let conn = abrir_em_memoria().unwrap();
         let todas = listar(&conn).unwrap();
