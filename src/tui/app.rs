@@ -15,7 +15,10 @@ use super::configuracoes::TelaConfiguracoes;
 use super::importar::TelaImportar;
 use super::relatorios::TelaRelatorios;
 use super::transacoes::TelaTransacoes;
-use crate::banco::transacoes::{self, Filtro};
+use crate::banco::{
+    self,
+    transacoes::{self, Filtro},
+};
 use crate::erro::{Erro, Resultado};
 use crate::modelos::{Periodo, TipoTransacao, Transacao};
 use crate::processamento::{self, Resumo, TotalCategoria};
@@ -117,6 +120,9 @@ pub struct App {
     pub banco_vazio: bool,
     pub ajuda_aberta: bool,
     pub aviso: Option<Aviso>,
+    /// Último `PRAGMA data_version` visto, para notar gravações feitas por
+    /// outro processo (ex.: `lampard importar` em outro terminal).
+    versao_dados: i64,
     pub sair: bool,
 }
 
@@ -139,6 +145,7 @@ impl App {
         let relatorios = TelaRelatorios::nova(&conn, periodo);
         let importar = TelaImportar::nova(&conn)?;
         let configuracoes = TelaConfiguracoes::nova(&conn)?;
+        let versao_dados = banco::versao_dados(&conn)?;
         Ok(Self {
             conn,
             selecionado: 0,
@@ -153,6 +160,7 @@ impl App {
             banco_vazio: ultimo_mes.is_none(),
             ajuda_aberta: false,
             aviso: None,
+            versao_dados,
             sair: false,
         })
     }
@@ -268,6 +276,42 @@ impl App {
                 "não foi possível atualizar as telas: {erro}"
             )));
         }
+    }
+
+    /// Recarrega as telas se outro processo gravou no banco desde a última
+    /// verificação. Com uma janela aberta (formulário, escolha, confirmação,
+    /// prévia), espera ela fechar, para não trocar os dados no meio de uma
+    /// ação. Devolve `true` se a tela precisa ser redesenhada.
+    pub fn verificar_mudancas_externas(&mut self) -> bool {
+        if self.janela_aberta() {
+            return false;
+        }
+        match banco::versao_dados(&self.conn) {
+            Ok(versao) if versao == self.versao_dados => false,
+            Ok(versao) => {
+                self.versao_dados = versao;
+                self.aviso = Some(Aviso::Info("Dados atualizados por outro processo.".into()));
+                // Em caso de erro, o aviso acima é trocado pelo erro.
+                self.recarregar_tudo();
+                true
+            }
+            Err(erro) => {
+                let texto = format!("não foi possível verificar o banco: {erro}");
+                let mudou = self.aviso.as_ref() != Some(&Aviso::Erro(texto.clone()));
+                self.aviso = Some(Aviso::Erro(texto));
+                mudou
+            }
+        }
+    }
+
+    /// Alguma tela está no meio de uma ação (fora do modo normal).
+    fn janela_aberta(&self) -> bool {
+        use super::{categorias, configuracoes, importar, relatorios, transacoes};
+        self.transacoes.modo != transacoes::Modo::Normal
+            || self.categorias.modo != categorias::Modo::Normal
+            || self.relatorios.modo != relatorios::Modo::Normal
+            || self.importar.modo != importar::Modo::Normal
+            || self.configuracoes.modo != configuracoes::Modo::Normal
     }
 
     /// Na primeira importação, as telas abertas no mês atual (vazio) passam
@@ -520,6 +564,84 @@ pub(crate) mod testes {
             .collect();
         assert_eq!(nomes.len(), antes);
         assert!(nomes.contains(&"Serviços") && !nomes.contains(&"Transporte"));
+    }
+
+    /// TUI e "CLI" abertas no mesmo arquivo, como em dois terminais.
+    fn app_e_outra_conexao() -> (crate::testes_util::PastaTemporaria, App, Connection) {
+        let pasta = crate::testes_util::PastaTemporaria::nova();
+        let caminho = pasta.caminho().join("lampard.db");
+        let app = App::novo(banco::abrir(&caminho).unwrap()).unwrap();
+        let outra = banco::abrir(&caminho).unwrap();
+        (pasta, app, outra)
+    }
+
+    #[test]
+    fn gravacao_de_outro_processo_recarrega_as_telas() {
+        let (_pasta, mut app, outra) = app_e_outra_conexao();
+        assert!(!app.verificar_mudancas_externas(), "nada mudou");
+        let antes = app.categorias.categorias.len();
+
+        banco::categorias::criar(&outra, "Pets", TipoTransacao::Despesa).unwrap();
+        assert!(app.verificar_mudancas_externas());
+        assert_eq!(app.categorias.categorias.len(), antes + 1);
+        assert!(matches!(&app.aviso, Some(Aviso::Info(t)) if t.contains("outro processo")));
+        assert!(!app.verificar_mudancas_externas(), "só avisa uma vez");
+    }
+
+    #[test]
+    fn gravacao_da_propria_tui_nao_conta_como_externa() {
+        let (_pasta, mut app, _outra) = app_e_outra_conexao();
+        app.tratar_tecla(tecla(KeyCode::Char('4')));
+        app.tratar_tecla(tecla(KeyCode::Enter));
+        app.tratar_tecla(tecla(KeyCode::Char('n')));
+        for c in "Pets".chars() {
+            app.tratar_tecla(tecla(KeyCode::Char(c)));
+        }
+        app.tratar_tecla(tecla(KeyCode::Enter));
+        assert!(
+            matches!(&app.aviso, Some(Aviso::Info(t)) if t.contains("Pets")),
+            "{:?}",
+            app.aviso
+        );
+        assert!(!app.verificar_mudancas_externas());
+    }
+
+    #[test]
+    fn janela_aberta_adia_a_atualizacao() {
+        let (_pasta, mut app, outra) = app_e_outra_conexao();
+        // Abre o formulário de nova categoria e começa a digitar.
+        app.tratar_tecla(tecla(KeyCode::Char('4')));
+        app.tratar_tecla(tecla(KeyCode::Enter));
+        app.tratar_tecla(tecla(KeyCode::Char('n')));
+        app.tratar_tecla(tecla(KeyCode::Char('X')));
+        let antes = app.categorias.categorias.len();
+
+        banco::categorias::criar(&outra, "Pets", TipoTransacao::Despesa).unwrap();
+        assert!(!app.verificar_mudancas_externas(), "formulário aberto");
+        assert_eq!(app.categorias.categorias.len(), antes);
+
+        app.tratar_tecla(tecla(KeyCode::Esc));
+        assert!(app.verificar_mudancas_externas(), "atualiza ao fechar");
+        assert_eq!(app.categorias.categorias.len(), antes + 1);
+    }
+
+    #[test]
+    fn importacao_por_fora_num_banco_vazio_leva_ao_mes_importado() {
+        let (_pasta, mut app, mut outra) = app_e_outra_conexao();
+        assert!(app.banco_vazio);
+        let previa = crate::importadores::interpretar_csv_em_memoria(
+            &outra,
+            "Data;Descrição;Valor\n10/03/2025;Mercado;-50,00\n",
+            &Default::default(),
+        )
+        .unwrap();
+        crate::importadores::confirmar(&mut outra, &previa, false).unwrap();
+
+        assert!(app.verificar_mudancas_externas());
+        assert!(!app.banco_vazio);
+        assert_eq!(app.periodo, Periodo::mes(2025, 3).unwrap());
+        assert_eq!(app.dashboard.transacoes.len(), 1);
+        assert_eq!(app.importar.historico.len(), 1);
     }
 
     #[test]

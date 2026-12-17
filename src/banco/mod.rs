@@ -112,6 +112,13 @@ pub fn resumo(conn: &Connection) -> Resultado<Vec<(String, String)>> {
     Ok(pares)
 }
 
+/// Número que muda quando **outra** conexão (inclusive de outro processo)
+/// grava no banco; gravações feitas por `conn` não o alteram. Só faz sentido
+/// comparar dois valores lidos da mesma conexão (`PRAGMA data_version`).
+pub fn versao_dados(conn: &Connection) -> Resultado<i64> {
+    Ok(conn.query_row("PRAGMA data_version", [], |l| l.get(0))?)
+}
+
 fn configurar(conn: &Connection) -> Resultado<()> {
     conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;")?;
     // `journal_mode` devolve o modo resultante; em memória ele continua "memory".
@@ -159,7 +166,27 @@ pub(crate) fn criar_arquivo_privado(caminho: &Path) -> Resultado<()> {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::modelos::TipoTransacao as Tipo;
     use crate::testes_util::PastaTemporaria;
+
+    #[test]
+    fn versao_dados_muda_so_com_gravacao_de_outra_conexao() {
+        let pasta = PastaTemporaria::nova();
+        let caminho = pasta.caminho().join("lampard.db");
+        let tui = abrir(&caminho).unwrap();
+        let cli = abrir(&caminho).unwrap();
+        let inicial = versao_dados(&tui).unwrap();
+
+        categorias::criar(&tui, "Própria", Tipo::Despesa).unwrap();
+        assert_eq!(versao_dados(&tui).unwrap(), inicial, "gravação própria");
+
+        categorias::criar(&cli, "Externa", Tipo::Despesa).unwrap();
+        assert_ne!(
+            versao_dados(&tui).unwrap(),
+            inicial,
+            "gravação de outra conexão"
+        );
+    }
 
     #[test]
     fn banco_novo_e_migrado_para_versao_atual() {

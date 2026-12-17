@@ -23,6 +23,7 @@ mod telas;
 mod transacoes;
 
 use std::io::{self, IsTerminal};
+use std::time::Duration;
 
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event;
@@ -49,14 +50,27 @@ pub fn executar(conn: Connection) -> Resultado<()> {
     laco(&mut app, &mut terminal)
 }
 
+/// De quanto em quanto tempo, sem teclas, a TUI confere se outro processo
+/// gravou no banco.
+const INTERVALO_VERIFICACAO: Duration = Duration::from_secs(1);
+
 /// Desenha, espera uma tecla, atualiza o estado; até o usuário sair.
+///
+/// A espera dura no máximo [`INTERVALO_VERIFICACAO`]. Depois de cada tecla
+/// ou espera, a TUI confere se o banco mudou por fora (ex.: `lampard
+/// importar` em outro terminal) e, se mudou, recarrega as telas.
 fn laco(app: &mut App, terminal: &mut DefaultTerminal) -> Resultado<()> {
+    let mut redesenhar = true;
     while !app.sair {
-        terminal.draw(|frame| telas::desenhar(frame, app))?;
-        // Outros eventos (ex.: redimensionar) só provocam um novo desenho.
-        if let Some(tecla) = event::read()?.as_key_press_event() {
+        if redesenhar {
+            terminal.draw(|frame| telas::desenhar(frame, app))?;
+        }
+        // Qualquer evento redesenha (ex.: redimensionar a janela).
+        redesenhar = event::poll(INTERVALO_VERIFICACAO)?;
+        if redesenhar && let Some(tecla) = event::read()?.as_key_press_event() {
             app.tratar_tecla(tecla);
         }
+        redesenhar |= app.verificar_mudancas_externas();
     }
     Ok(())
 }
