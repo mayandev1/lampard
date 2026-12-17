@@ -22,7 +22,7 @@ pub mod transacoes;
 use std::path::{Path, PathBuf};
 
 use rusqlite::Connection;
-use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ToSql, ValueRef};
 
 pub use backup::{criar_backup, destino_backup, restaurar_backup, verificar_integridade};
 pub use migracoes::{VERSAO_ATUAL, migrar, versao_esquema};
@@ -31,8 +31,8 @@ use crate::erro::{Erro, Resultado};
 use crate::modelos::TipoTransacao;
 
 impl ToSql for TipoTransacao {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::from(self.como_texto()))
+    fn to_sql(&self, destino: Assign) -> rusqlite::Result<()> {
+        self.como_texto().to_sql(destino)
     }
 }
 
