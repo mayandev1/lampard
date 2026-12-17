@@ -75,8 +75,18 @@ pub fn abrir(caminho: &Path) -> Resultado<Connection> {
     criar_arquivo_privado(caminho)?;
 
     let mut conn = Connection::open(caminho)?;
-    configurar(&conn)?;
-    migrar(&mut conn)?;
+    // O SQLite só lê o arquivo no primeiro comando: é aqui que um arquivo
+    // que não é banco aparece. Nomeamos o arquivo e dizemos como resolver.
+    let nao_e_banco = |e: Erro| match &e {
+        Erro::Banco(b) if b.sqlite_error_code() == Some(rusqlite::ErrorCode::NotADatabase) => {
+            Erro::BancoInvalido {
+                caminho: caminho.to_path_buf(),
+            }
+        }
+        _ => e,
+    };
+    configurar(&conn).map_err(nao_e_banco)?;
+    migrar(&mut conn).map_err(nao_e_banco)?;
     Ok(conn)
 }
 
@@ -138,7 +148,9 @@ pub(crate) fn criar_pasta_privada(pasta: &Path) -> Resultado<()> {
         use std::os::unix::fs::DirBuilderExt;
         construtor.mode(0o700);
     }
-    construtor.create(pasta)?;
+    construtor
+        .create(pasta)
+        .map_err(Erro::no_arquivo("criar a pasta", pasta))?;
     Ok(())
 }
 
@@ -154,12 +166,17 @@ pub(crate) fn criar_arquivo_privado(caminho: &Path) -> Resultado<()> {
     {
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         opcoes.mode(0o600);
-        opcoes.open(caminho)?;
+        opcoes
+            .open(caminho)
+            .map_err(Erro::no_arquivo("abrir", caminho))?;
         // Corrige também bancos antigos criados com permissão mais aberta.
-        std::fs::set_permissions(caminho, std::fs::Permissions::from_mode(0o600))?;
+        std::fs::set_permissions(caminho, std::fs::Permissions::from_mode(0o600))
+            .map_err(Erro::no_arquivo("ajustar a permissão de", caminho))?;
     }
     #[cfg(not(unix))]
-    opcoes.open(caminho)?;
+    opcoes
+        .open(caminho)
+        .map_err(Erro::no_arquivo("abrir", caminho))?;
     Ok(())
 }
 

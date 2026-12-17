@@ -77,12 +77,18 @@ impl Periodo {
                 "período inválido: \"{texto}\" (use AAAA-MM ou AAAA, ex.: 2026-12)"
             ))
         };
-        match texto.trim().split_once('-') {
-            Some((ano, mes)) => Self::mes(
-                ano.parse().map_err(|_| erro())?,
-                mes.parse().map_err(|_| erro())?,
-            ),
-            None => Self::ano(texto.trim().parse().map_err(|_| erro())?),
+        // O ano tem quatro dígitos: "26-12" seria o ano 26, e não 2026.
+        let ano = |t: &str| -> Resultado<i32> {
+            if t.len() == 4 && t.bytes().all(|b| b.is_ascii_digit()) {
+                t.parse().map_err(|_| erro())
+            } else {
+                Err(erro())
+            }
+        };
+        let texto_limpo = texto.trim();
+        match texto_limpo.split_once('-') {
+            Some((a, mes)) => Self::mes(ano(a)?, mes.parse().map_err(|_| erro())?),
+            None => Self::ano(ano(texto_limpo)?),
         }
     }
 
@@ -173,6 +179,9 @@ mod testes {
             Periodo::ano(2026).unwrap()
         );
         assert!(Periodo::interpretar("dez/2026").is_err());
+        for curto in ["26-12", "26", "+2026", "02026-12", "-2026"] {
+            assert!(Periodo::interpretar(curto).is_err(), "{curto}");
+        }
     }
 
     #[test]

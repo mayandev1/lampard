@@ -422,3 +422,48 @@ fn importa_extrato_de_banco_com_credito_e_debito() {
         assert!(resumo.contains(valor), "falta {valor}:\n{resumo}");
     }
 }
+
+#[test]
+fn erros_de_arquivo_dizem_qual_arquivo_e_o_que_fazer() {
+    let tmp = PastaTemporaria::nova("cli-erros-arquivo");
+    let p = tmp.caminho();
+    let falha = |args: &[&str]| {
+        let saida = lampard(p, args);
+        assert!(!saida.status.success(), "{args:?} deveria falhar");
+        erro(&saida)
+    };
+
+    // Um arquivo qualquer no lugar do banco: nada é alterado e a mensagem
+    // diz como sair da situação.
+    let banco = p.join("lampard.db");
+    std::fs::write(&banco, "isto é um texto, não um banco de dados SQLite").unwrap();
+    let mensagem = falha(&["categorias", "listar"]);
+    assert!(mensagem.contains(&*banco.to_string_lossy()), "{mensagem}");
+    assert!(mensagem.contains("lampard backup restaurar"), "{mensagem}");
+    assert_eq!(
+        std::fs::read_to_string(&banco).unwrap(),
+        "isto é um texto, não um banco de dados SQLite"
+    );
+    std::fs::remove_file(&banco).unwrap();
+
+    std::fs::create_dir(p.join("extrato.csv")).unwrap();
+    let mensagem = falha(&["importar", "extrato.csv"]);
+    assert_eq!(
+        mensagem.trim(),
+        "erro: extrato.csv é uma pasta; indique o arquivo do extrato"
+    );
+
+    std::fs::create_dir(p.join("saida.csv")).unwrap();
+    let mensagem = falha(&[
+        "exportar",
+        "--formato",
+        "csv",
+        "--saida",
+        "saida.csv",
+        "--sobrescrever",
+    ]);
+    assert_eq!(
+        mensagem.trim(),
+        "erro: não foi possível criar saida.csv: é uma pasta, não um arquivo"
+    );
+}

@@ -32,6 +32,9 @@ clap = { version = "4.6", features = ["derive"] }
 # o que evita duas versões dele no projeto. Sem os recursos padrão (calendário,
 # macros, cache de layout), que o Lampard não usa.
 ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+# Largura de texto no terminal: emoji e ideogramas ocupam duas colunas.
+# Já vinha como dependência do ratatui; agora é usada diretamente.
+unicode-width = "0.2"
 
 [lints.rust]
 # O Lampard não precisa de código inseguro.

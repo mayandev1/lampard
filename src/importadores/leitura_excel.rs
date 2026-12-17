@@ -11,11 +11,12 @@ use crate::erro::{Erro, Resultado};
 
 /// Lê a aba indicada (ou a primeira) da planilha.
 pub fn ler(caminho: &Path, aba: Option<&str>) -> Resultado<Vec<LinhaBruta>> {
-    let erro_abrir = |e: calamine::Error| {
-        Erro::Validacao(format!(
-            "não foi possível ler a planilha {}: {e}",
+    let erro_abrir = |e: calamine::Error| match e {
+        calamine::Error::Io(origem) => Erro::no_arquivo("ler", caminho)(origem),
+        outro => Erro::Validacao(format!(
+            "não foi possível ler a planilha {}: {outro}",
             caminho.display()
-        ))
+        )),
     };
     let mut planilha = open_workbook_auto(caminho).map_err(erro_abrir)?;
     let abas = planilha.sheet_names();

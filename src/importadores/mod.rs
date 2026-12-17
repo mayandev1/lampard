@@ -186,14 +186,23 @@ pub struct ResumoImportacao {
 /// Lê, valida e categoriza o arquivo, sem gravar nada.
 pub fn preparar(conn: &Connection, caminho: &Path, opcoes: &Opcoes) -> Resultado<PreviaImportacao> {
     let formato = Formato::do_caminho(caminho)?;
-    if !caminho.is_file() {
+    if caminho.is_dir() {
+        return Err(Erro::Validacao(format!(
+            "{} é uma pasta; indique o arquivo do extrato",
+            caminho.display()
+        )));
+    }
+    if !caminho.exists() {
         return Err(Erro::NaoEncontrado(format!(
             "arquivo {}",
             caminho.display()
         )));
     }
     let linhas = match formato {
-        Formato::Csv => leitura_csv::ler(&std::fs::read(caminho)?, opcoes.separador)?,
+        Formato::Csv => leitura_csv::ler(
+            &std::fs::read(caminho).map_err(Erro::no_arquivo("ler", caminho))?,
+            opcoes.separador,
+        )?,
         Formato::Xlsx | Formato::Xls => leitura_excel::ler(caminho, opcoes.aba.as_deref())?,
     };
     let arquivo = caminho.file_name().map_or_else(

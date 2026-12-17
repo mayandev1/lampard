@@ -91,9 +91,14 @@ pub fn exportar(
         use std::os::unix::fs::OpenOptionsExt;
         opcoes.mode(0o600);
     }
-    let mut arquivo = opcoes.open(destino)?;
-    arquivo.write_all(&conteudo)?;
-    arquivo.sync_all()?;
+    let gravar = Erro::no_arquivo("gravar", destino);
+    let mut arquivo = opcoes
+        .open(destino)
+        .map_err(Erro::no_arquivo("criar", destino))?;
+    arquivo
+        .write_all(&conteudo)
+        .and_then(|()| arquivo.sync_all())
+        .map_err(gravar)?;
     Ok(())
 }
 

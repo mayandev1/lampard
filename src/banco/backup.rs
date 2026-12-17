@@ -58,6 +58,8 @@ pub fn restaurar_backup(conn: &mut Connection, origem: &Path) -> Resultado<()> {
         )));
     }
 
+    // Sem permissão de leitura, o SQLite diria apenas que não é um banco.
+    std::fs::File::open(origem).map_err(Erro::no_arquivo("ler", origem))?;
     {
         let backup = Connection::open_with_flags(origem, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
         let problemas = verificar_integridade(&backup).map_err(|_| {

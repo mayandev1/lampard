@@ -6,6 +6,8 @@
 
 use std::fmt::Write;
 
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
 use crate::importadores::{Campo, PreviaImportacao};
 use crate::modelos::TipoTransacao;
 use crate::modelos::dinheiro::formatar_brl;
@@ -202,15 +204,29 @@ pub fn previa_importacao(p: &PreviaImportacao, limite: usize, incluir_duplicadas
     saida
 }
 
+/// Colunas que o texto ocupa no terminal (não o número de caracteres:
+/// "🍕" ocupa duas, um acento combinante, nenhuma).
 fn largura(texto: &str) -> usize {
-    texto.chars().count()
+    UnicodeWidthStr::width(texto)
 }
 
 fn cortar(texto: &str, maximo: usize) -> String {
     if largura(texto) <= maximo {
         return texto.to_string();
     }
-    let mut cortado: String = texto.chars().take(maximo.saturating_sub(1)).collect();
+    // Reserva uma coluna para o "…" e para antes de um caractere que
+    // passaria do limite (um emoji não pode ficar pela metade).
+    let limite = maximo.saturating_sub(1);
+    let mut usada = 0;
+    let mut cortado = String::new();
+    for c in texto.chars() {
+        let l = UnicodeWidthChar::width(c).unwrap_or(0);
+        if usada + l > limite {
+            break;
+        }
+        usada += l;
+        cortado.push(c);
+    }
     cortado.truncate(cortado.trim_end().len());
     cortado.push('…');
     cortado
@@ -257,5 +273,26 @@ mod testes {
     fn corta_textos_longos() {
         assert_eq!(cortar("abcdef", 4), "abc…");
         assert_eq!(cortar("abc", 4), "abc");
+    }
+
+    #[test]
+    fn alinha_pela_largura_no_terminal() {
+        assert_eq!(largura("Pizza 🍕"), 8, "o emoji ocupa duas colunas");
+        assert_eq!(largura("寿司"), 4);
+        assert_eq!(largura("Açaí"), 4);
+        assert_eq!(preencher("🍕", 4, Alinhamento::Esquerda), "🍕  ");
+        assert_eq!(preencher("🍕", 4, Alinhamento::Direita), "  🍕");
+    }
+
+    #[test]
+    fn corta_sem_partir_caracteres_largos() {
+        assert_eq!(cortar("寿司寿司寿司", 6), "寿司…");
+        assert_eq!(
+            largura(&cortar("寿司寿司寿司", 6)),
+            5,
+            "não passa do limite"
+        );
+        assert_eq!(cortar("ab🍕cd", 4), "ab…", "o emoji não cabe inteiro");
+        assert_eq!(cortar("Mercado", 7), "Mercado");
     }
 }
