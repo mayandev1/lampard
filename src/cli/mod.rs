@@ -3,6 +3,7 @@
 //! Este módulo só interpreta argumentos, chama a biblioteca e formata a
 //! saída. Nenhuma regra de negócio mora aqui.
 
+mod ajuda;
 mod argumentos;
 
 use std::io::{BufRead, Write};
@@ -11,6 +12,7 @@ use std::path::{Path, PathBuf};
 use chrono::{Local, NaiveDate};
 use rusqlite::Connection;
 
+pub use ajuda::{Leitura, ler_argumentos};
 pub use argumentos::Cli;
 use argumentos::*;
 

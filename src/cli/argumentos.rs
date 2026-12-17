@@ -262,10 +262,10 @@ pub struct ArgsPeriodo {
     #[arg(long, value_name = "PERIODO", conflicts_with_all = ["mes", "ano", "de", "ate"])]
     pub periodo: Option<String>,
     /// Mês (1 a 12); use junto com --ano.
-    #[arg(long, requires = "ano", value_parser = clap::value_parser!(u32).range(1..=12))]
+    #[arg(long, requires = "ano", value_parser = super::ajuda::ler_mes)]
     pub mes: Option<u32>,
     /// Ano com quatro dígitos, ex.: 2026.
-    #[arg(long, conflicts_with_all = ["de", "ate"], value_parser = clap::value_parser!(i32).range(1000..=9999))]
+    #[arg(long, conflicts_with_all = ["de", "ate"], value_parser = super::ajuda::ler_ano)]
     pub ano: Option<i32>,
     /// Data inicial (dd/mm/aaaa).
     #[arg(long, value_name = "DATA")]
