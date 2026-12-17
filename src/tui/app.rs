@@ -10,6 +10,7 @@ use chrono::{Datelike, Local, Months};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use rusqlite::Connection;
 
+use super::categorias::TelaCategorias;
 use super::transacoes::TelaTransacoes;
 use crate::banco::transacoes::{self, Filtro};
 use crate::erro::{Erro, Resultado};
@@ -53,7 +54,7 @@ impl ItemMenu {
 
     /// Telas com conteúdo navegável, que recebem o foco com Enter.
     fn tem_conteudo(self) -> bool {
-        matches!(self, Self::Transacoes)
+        matches!(self, Self::Transacoes | Self::Categorias)
     }
 }
 
@@ -105,6 +106,7 @@ pub struct App {
     pub periodo: Periodo,
     pub dashboard: Dashboard,
     pub transacoes: TelaTransacoes,
+    pub categorias: TelaCategorias,
     /// O banco não tem nenhuma transação (primeiro uso).
     pub banco_vazio: bool,
     pub ajuda_aberta: bool,
@@ -131,6 +133,7 @@ impl App {
         let periodo = Periodo::mes(referencia.year(), referencia.month())?;
         let dashboard = carregar_dashboard(&conn, periodo)?;
         let transacoes = TelaTransacoes::nova(&conn, periodo)?;
+        let categorias = TelaCategorias::nova(&conn)?;
         Ok(Self {
             conn,
             selecionado: 0,
@@ -138,6 +141,7 @@ impl App {
             periodo,
             dashboard,
             transacoes,
+            categorias,
             banco_vazio: ultima.is_empty(),
             ajuda_aberta: false,
             aviso: None,
@@ -170,6 +174,7 @@ impl App {
         if self.foco == Foco::Conteudo {
             let efeito = match self.item() {
                 ItemMenu::Transacoes => self.transacoes.tratar_tecla(&self.conn, tecla),
+                ItemMenu::Categorias => self.categorias.tratar_tecla(&mut self.conn, tecla),
                 _ => Efeito::Voltar,
             };
             match efeito {
@@ -185,7 +190,7 @@ impl App {
                 }
                 Efeito::DadosAlterados(texto) => {
                     self.aviso = Some(Aviso::Info(texto));
-                    self.recarregar_dashboard();
+                    self.recarregar_tudo();
                     return;
                 }
             }
@@ -235,14 +240,17 @@ impl App {
         }
     }
 
-    fn recarregar_dashboard(&mut self) {
-        match carregar_dashboard(&self.conn, self.periodo) {
-            Ok(dashboard) => self.dashboard = dashboard,
-            Err(erro) => {
-                self.aviso = Some(Aviso::Erro(format!(
-                    "não foi possível atualizar o dashboard: {erro}"
-                )));
-            }
+    /// Depois de gravar algo, atualiza todas as telas: uma mudança feita
+    /// numa delas (ex.: renomear categoria) aparece nas outras.
+    fn recarregar_tudo(&mut self) {
+        let resultado = carregar_dashboard(&self.conn, self.periodo)
+            .map(|d| self.dashboard = d)
+            .and_then(|()| self.transacoes.recarregar(&self.conn))
+            .and_then(|()| self.categorias.recarregar(&self.conn));
+        if let Err(erro) = resultado {
+            self.aviso = Some(Aviso::Erro(format!(
+                "não foi possível atualizar as telas: {erro}"
+            )));
         }
     }
 }

@@ -4,12 +4,9 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{
-    Block, Cell, Clear, HighlightSpacing, List, ListItem, ListState, Paragraph, Row, Table,
-    TableState, Wrap,
-};
+use ratatui::widgets::{Block, Cell, HighlightSpacing, Paragraph, Row, Table, TableState, Wrap};
 
-use super::centralizar;
+use super::janelas;
 use crate::modelos::dinheiro::formatar_brl;
 use crate::modelos::{Categoria, TipoTransacao, Transacao};
 use crate::tui::app::{App, Foco};
@@ -204,48 +201,32 @@ fn desenhar_escolha(
     let Some(transacao) = tela.atual() else {
         return;
     };
-    let altura = (opcoes.len() as u16 + 4).min(area.height.saturating_sub(2));
-    let caixa = centralizar(area, 46, altura);
-    frame.render_widget(Clear, caixa);
-    let bloco = Block::bordered()
-        .border_style(estilo::borda(true))
-        .title(Span::styled(" Mudar categoria ", estilo::TITULO))
-        .title_bottom(Line::from(" Enter confirmar · Esc cancelar ").centered());
-    let interno = bloco.inner(caixa);
-    frame.render_widget(bloco, caixa);
-
-    let [cabecalho, lista] =
-        Layout::vertical([Constraint::Length(2), Constraint::Fill(1)]).areas(interno);
-    frame.render_widget(
-        Line::from(vec![
-            Span::styled(transacao.descricao.as_str(), estilo::TITULO),
-            Span::raw("  "),
-            Span::styled(
-                formatar_brl(transacao.valor_com_sinal()),
-                estilo::do_tipo(transacao.tipo),
-            ),
-        ]),
-        cabecalho,
-    );
-
-    let itens: Vec<ListItem> = opcoes
+    let contexto = Line::from(vec![
+        Span::styled(transacao.descricao.as_str(), estilo::TITULO),
+        Span::raw("  "),
+        Span::styled(
+            formatar_brl(transacao.valor_com_sinal()),
+            estilo::do_tipo(transacao.tipo),
+        ),
+    ]);
+    let itens = opcoes
         .iter()
         .map(|c| {
             if Some(c.id) == transacao.categoria_id {
-                ListItem::new(format!("{} (atual)", c.nome))
+                format!("{} (atual)", c.nome)
             } else {
-                ListItem::new(c.nome.as_str())
+                c.nome.clone()
             }
         })
         .collect();
-    let mut estado = ListState::default().with_selected(Some(selecionada));
-    frame.render_stateful_widget(
-        List::new(itens)
-            .highlight_style(estilo::SELECIONADO)
-            .highlight_symbol("▶ ")
-            .highlight_spacing(HighlightSpacing::Always),
-        lista,
-        &mut estado,
+    janelas::escolha(
+        frame,
+        area,
+        "Mudar categoria",
+        contexto,
+        itens,
+        selecionada,
+        "Enter confirmar · Esc cancelar",
     );
 }
 

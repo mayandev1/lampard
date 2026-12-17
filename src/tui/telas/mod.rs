@@ -1,6 +1,8 @@
 //! Desenho das telas. Funções puras: recebem o [`App`] e só leem.
 
+mod categorias;
 mod dashboard;
+mod janelas;
 mod transacoes;
 
 use ratatui::Frame;
@@ -9,6 +11,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 
 use super::app::{App, Aviso, Foco, ItemMenu};
+use super::categorias::{Modo as ModoCategorias, Painel};
 use super::estilo;
 use super::transacoes::Modo;
 
@@ -34,6 +37,7 @@ pub fn desenhar(frame: &mut Frame, app: &App) {
     match app.item() {
         ItemMenu::Dashboard => dashboard::desenhar(frame, conteudo, app),
         ItemMenu::Transacoes => transacoes::desenhar(frame, conteudo, app),
+        ItemMenu::Categorias => categorias::desenhar(frame, conteudo, app),
         ItemMenu::Sair => desenhar_texto(
             frame,
             conteudo,
@@ -44,7 +48,7 @@ pub fn desenhar(frame: &mut Frame, app: &App) {
     }
     desenhar_rodape(frame, rodape, app);
     if app.ajuda_aberta {
-        desenhar_ajuda(frame, area);
+        desenhar_ajuda(frame, area, app.item());
     }
 }
 
@@ -104,10 +108,50 @@ fn atalhos(app: &App) -> Vec<&'static str> {
             }
         };
     }
+    if app.foco == Foco::Conteudo && app.item() == ItemMenu::Categorias {
+        let tela = &app.categorias;
+        return match (&tela.modo, tela.painel) {
+            (ModoCategorias::Normal, Painel::Categorias) => vec![
+                "↑↓ mover",
+                "Tab regras",
+                "n nova",
+                "r renomear",
+                "x excluir",
+                "a aplicar regras",
+                "Esc menu",
+            ],
+            (ModoCategorias::Normal, Painel::Regras) => vec![
+                "↑↓ mover",
+                "Tab categorias",
+                "n nova",
+                "e editar",
+                "espaço ativar",
+                "x excluir",
+                "a aplicar",
+                "Esc menu",
+            ],
+            (ModoCategorias::NovaCategoria { .. }, _) => {
+                vec!["digite o nome", "←→ tipo", "Enter salvar", "Esc cancelar"]
+            }
+            (ModoCategorias::Renomear { .. }, _) => {
+                vec!["digite o nome", "Enter salvar", "Esc cancelar"]
+            }
+            (ModoCategorias::Regra { .. }, _) => vec![
+                "digite a palavra-chave",
+                "↑↓ prioridade",
+                "Enter salvar",
+                "Esc cancelar",
+            ],
+            (ModoCategorias::EscolherDestino { .. }, _) => {
+                vec!["↑↓ escolher", "Enter continuar", "Esc cancelar"]
+            }
+            (ModoCategorias::Confirmar(_), _) => vec!["s confirmar", "n ou Esc cancelar"],
+        };
+    }
     let mut lista = vec!["↑↓ menu", "1-7 ir"];
     match app.item() {
         ItemMenu::Dashboard => lista.push("←→ mês"),
-        ItemMenu::Transacoes => lista.push("Enter abrir"),
+        ItemMenu::Transacoes | ItemMenu::Categorias => lista.push("Enter abrir"),
         ItemMenu::Sair => lista.push("Enter sair"),
         _ => {}
     }
@@ -130,7 +174,6 @@ fn desenhar_texto(frame: &mut Frame, area: Rect, titulo: &str, linhas: Vec<Line>
 fn desenhar_em_construcao(frame: &mut Frame, area: Rect, item: ItemMenu) {
     let comando = match item {
         ItemMenu::Importar => "lampard importar ARQUIVO",
-        ItemMenu::Categorias => "lampard categorias listar",
         ItemMenu::Relatorios => "lampard relatorio resumo",
         _ => "lampard banco info",
     };
@@ -147,31 +190,43 @@ fn desenhar_em_construcao(frame: &mut Frame, area: Rect, item: ItemMenu) {
     );
 }
 
-fn desenhar_ajuda(frame: &mut Frame, area: Rect) {
-    let secoes: [(&str, &[(&str, &str)]); 3] = [
-        (
-            "Geral",
-            &[
-                ("↑ ↓  Tab", "mudar de tela no menu"),
-                ("1 a 7", "ir direto a uma tela"),
-                ("Enter  Esc", "entrar na tela / voltar ao menu"),
-                ("q  Ctrl+C", "sair do Lampard"),
-            ],
-        ),
-        (
-            "Dashboard e Transações",
-            &[("← →", "mês anterior / seguinte")],
-        ),
-        (
+/// Ajuda com os atalhos gerais e os da tela atual.
+fn desenhar_ajuda(frame: &mut Frame, area: Rect, item: ItemMenu) {
+    type Secao = (&'static str, &'static [(&'static str, &'static str)]);
+    let geral: Secao = (
+        "Geral",
+        &[
+            ("↑ ↓  Tab", "mudar de tela no menu"),
+            ("1 a 7", "ir direto a uma tela"),
+            ("Enter  Esc", "entrar na tela / voltar ao menu"),
+            ("q  Ctrl+C", "sair do Lampard"),
+        ],
+    );
+    let da_tela: Option<Secao> = match item {
+        ItemMenu::Dashboard => Some(("Dashboard", &[("← →", "mês anterior / seguinte")])),
+        ItemMenu::Transacoes => Some((
             "Transações",
             &[
                 ("↑↓ PgUp PgDn", "mover na lista"),
+                ("← →", "mês anterior / seguinte"),
                 ("t   f", "todo o período / filtrar por tipo"),
                 ("/", "buscar na descrição"),
                 ("Enter", "mudar a categoria"),
             ],
-        ),
-    ];
+        )),
+        ItemMenu::Categorias => Some((
+            "Categorias e regras",
+            &[
+                ("Tab  ← →", "alternar entre categorias e regras"),
+                ("n  r  x", "categoria: nova / renomear / excluir"),
+                ("n  e  x", "regra: nova / editar / excluir"),
+                ("espaço", "ativar ou desativar a regra"),
+                ("a", "reaplicar as regras às transações"),
+            ],
+        )),
+        _ => None,
+    };
+    let secoes: Vec<Secao> = std::iter::once(geral).chain(da_tela).collect();
     let mut linhas = Vec::new();
     for (titulo, atalhos) in secoes {
         linhas.push(Line::styled(format!(" {titulo}"), estilo::TITULO));
@@ -252,10 +307,10 @@ pub(crate) mod testes {
     #[test]
     fn telas_futuras_indicam_o_comando_da_cli() {
         let mut app = app_com_dados();
-        app.tratar_tecla(tecla(KeyCode::Char('4')));
+        app.tratar_tecla(tecla(KeyCode::Char('5')));
         let tela = texto_da_tela(&app, 100, 30);
         assert!(tela.contains("próxima versão"), "{tela}");
-        assert!(tela.contains("lampard categorias listar"));
+        assert!(tela.contains("lampard relatorio resumo"));
         assert!(!tela.contains("←→ mês"), "atalho do dashboard fora dele");
     }
 

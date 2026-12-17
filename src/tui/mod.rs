@@ -13,6 +13,8 @@
 //! de caminho, permissão ou esquema apareçam como nos demais comandos.
 
 mod app;
+mod campo;
+mod categorias;
 mod estilo;
 mod telas;
 mod transacoes;

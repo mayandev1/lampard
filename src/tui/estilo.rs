@@ -16,6 +16,7 @@ pub const BARRA: Style = Style::new().fg(Color::Cyan);
 pub const ERRO: Style = Style::new().fg(Color::Red).add_modifier(Modifier::BOLD);
 pub const RECEITA: Style = Style::new().fg(Color::Green);
 pub const DESPESA: Style = Style::new().fg(Color::Red);
+pub const ALERTA: Style = Style::new().fg(Color::Yellow);
 pub const INFO: Style = Style::new().fg(Color::Green).add_modifier(Modifier::BOLD);
 
 /// Borda de um bloco: destacada quando ele tem o foco.

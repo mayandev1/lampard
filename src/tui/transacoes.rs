@@ -1,9 +1,10 @@
 //! Estado da tela de Transações: filtros, seleção, busca e recategorização.
 
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use rusqlite::Connection;
 
 use super::app::{Aviso, Efeito, mes_vizinho};
+use super::campo;
 use crate::banco::transacoes::Filtro;
 use crate::banco::{categorias, transacoes};
 use crate::erro::Resultado;
@@ -126,9 +127,6 @@ impl TelaTransacoes {
     }
 
     fn tecla_busca(&mut self, conn: &Connection, tecla: KeyEvent) -> Efeito {
-        let com_modificador = tecla
-            .modifiers
-            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
         match tecla.code {
             KeyCode::Enter => self.modo = Modo::Normal,
             KeyCode::Esc => {
@@ -138,16 +136,11 @@ impl TelaTransacoes {
                     return self.aplicar(conn);
                 }
             }
-            KeyCode::Backspace => {
-                if self.busca.pop().is_some() {
+            _ => {
+                if campo::editar(&mut self.busca, &tecla, MAX_BUSCA) {
                     return self.aplicar(conn);
                 }
             }
-            KeyCode::Char(c) if !com_modificador && self.busca.chars().count() < MAX_BUSCA => {
-                self.busca.push(c);
-                return self.aplicar(conn);
-            }
-            _ => {}
         }
         Efeito::Nenhum
     }

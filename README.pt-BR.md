@@ -102,7 +102,7 @@ lampard transacoes categorizar 42 Lazer
 # Backup
 lampard backup criar
 
-# Interface interativa no terminal (em construção: dashboard e transações)
+# Interface interativa no terminal (em construção: dashboard, transações, categorias e regras)
 lampard tui
 ```
 
@@ -121,7 +121,7 @@ lampard tui
 | `exportar -f <csv\|json\|pdf>` | Exporta um relatório (`-r <tipo>`, `-o <arquivo>`, `--sobrescrever`) |
 | `backup criar \| restaurar` | Backup consistente e restauração (com cópia de segurança automática) |
 | `banco info \| verificar` | Dados do banco e verificação de integridade |
-| `tui` | Interface interativa no terminal (em construção: dashboard e transações com busca, filtros e recategorização; `?` mostra os atalhos) |
+| `tui` | Interface interativa no terminal (em construção: dashboard, transações com busca e recategorização, categorias e regras; `?` mostra os atalhos) |
 
 Os dados ficam em `~/.local/share/lampard/lampard.db` (altere com `--banco` ou `LAMPARD_BANCO`).
 
