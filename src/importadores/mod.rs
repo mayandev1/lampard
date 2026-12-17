@@ -31,6 +31,7 @@ use crate::categorizacao::Categorizador;
 use crate::erro::{Erro, Resultado};
 use crate::modelos::dinheiro::para_centavos;
 use crate::modelos::{NovaTransacao, TipoTransacao};
+use crate::texto::normalizar;
 
 /// Conteúdo de uma célula, já com o tipo identificado.
 #[derive(Debug, Clone, PartialEq)]
@@ -245,6 +246,49 @@ pub fn confirmar(
     })
 }
 
+/// Valor de uma célula e a natureza indicada por um sufixo D/C, se houver.
+/// `None` para célula vazia.
+fn ler_valor(celula: &Celula) -> Resultado<Option<(Decimal, Option<TipoTransacao>)>> {
+    match celula {
+        Celula::Vazia => Ok(None),
+        Celula::Numero(n) => Ok(Some((*n, None))),
+        Celula::Texto(t) => {
+            let (numero, natureza) = valores::separar_natureza(t);
+            Ok(Some((valores::interpretar_valor(numero)?, natureza)))
+        }
+        Celula::Data(_) => Err(Erro::Validacao("a coluna de valor contém uma data".into())),
+    }
+}
+
+/// Extratos com colunas separadas: o crédito é receita e o débito, despesa,
+/// qualquer que seja o sinal escrito. Zero conta como vazio, porque alguns
+/// bancos preenchem a outra coluna com 0,00.
+fn valor_de_credito_e_debito(
+    credito: &Celula,
+    debito: &Celula,
+) -> Resultado<(Decimal, Option<TipoTransacao>)> {
+    let ler = |celula| -> Resultado<Option<Decimal>> {
+        Ok(ler_valor(celula)?.map(|(v, _)| v).filter(|v| !v.is_zero()))
+    };
+    match (ler(credito)?, ler(debito)?) {
+        (Some(c), None) => Ok((c.abs(), Some(TipoTransacao::Receita))),
+        (None, Some(d)) => Ok((d.abs(), Some(TipoTransacao::Despesa))),
+        (Some(_), Some(_)) => Err(Erro::Validacao(
+            "a linha tem valor de crédito e de débito ao mesmo tempo".into(),
+        )),
+        (None, None) => Err(Erro::Validacao("valor vazio".into())),
+    }
+}
+
+/// Linhas como "SALDO ANTERIOR" ou "Saldo do dia" informam o saldo da
+/// conta, não uma transação: importá-las contaria dinheiro que não entrou.
+fn eh_linha_de_saldo(linha: &LinhaBruta, mapeamento: &Mapeamento) -> bool {
+    mapeamento
+        .coluna(Campo::Descricao)
+        .and_then(|i| linha.celulas.get(i))
+        .is_some_and(|c| normalizar(&c.como_texto()).starts_with("saldo"))
+}
+
 /// Transforma as linhas brutas em registros e erros (sem acesso ao banco).
 fn interpretar(
     arquivo: String,
@@ -260,7 +304,7 @@ fn interpretar(
         return Err(Erro::Validacao(format!("o arquivo {arquivo} está vazio")));
     }
 
-    let (posicao, mut mapeamento) = localizar_cabecalho(&linhas);
+    let (posicao, mut mapeamento) = localizar_cabecalho(&linhas, &opcoes.ajustes_mapeamento);
     let cabecalhos: Vec<String> = linhas[posicao]
         .celulas
         .iter()
@@ -268,7 +312,14 @@ fn interpretar(
         .collect();
     mapeamento.ajustar(&opcoes.ajustes_mapeamento, &cabecalhos)?;
     if !mapeamento.completo() {
-        let faltando: Vec<&str> = mapeamento.faltando().iter().map(|c| c.nome()).collect();
+        let faltando: Vec<&str> = mapeamento
+            .faltando()
+            .iter()
+            .map(|c| match c {
+                Campo::Valor => "valor (ou credito e debito)",
+                outro => outro.nome(),
+            })
+            .collect();
         return Err(Erro::Validacao(format!(
             "não identifiquei as colunas: {}. Colunas encontradas: {}. \
              Indique-as com --mapear campo=coluna (ex.: --mapear valor=\"Valor (R$)\")",
@@ -285,10 +336,21 @@ fn interpretar(
         ));
     }
 
-    let dados = &linhas[posicao + 1..];
+    let (saldos, dados): (Vec<&LinhaBruta>, Vec<&LinhaBruta>) = linhas[posicao + 1..]
+        .iter()
+        .partition(|l| eh_linha_de_saldo(l, &mapeamento));
+    if !saldos.is_empty() {
+        let numeros: Vec<String> = saldos.iter().map(|l| l.numero.to_string()).collect();
+        avisos.push(format!(
+            "{} linha(s) de saldo ignorada(s), por não serem transações (linha {})",
+            saldos.len(),
+            numeros.join(", ")
+        ));
+    }
+
     let mut registros = Vec::new();
     let mut erros = Vec::new();
-    for linha in dados {
+    for linha in &dados {
         match interpretar_linha(linha, &mapeamento, opcoes) {
             Ok((transacao, categoria)) => registros.push(RegistroPrevia {
                 linha: linha.numero,
@@ -318,16 +380,29 @@ fn interpretar(
 
 /// Procura, nas primeiras linhas, um cabeçalho com data, descrição e valor.
 /// Extratos às vezes trazem nome do banco, agência etc. antes da tabela.
-fn localizar_cabecalho(linhas: &[LinhaBruta]) -> (usize, Mapeamento) {
-    let textos =
-        |l: &LinhaBruta| -> Vec<String> { l.celulas.iter().map(Celula::como_texto).collect() };
-    linhas
+fn localizar_cabecalho(linhas: &[LinhaBruta], ajustes: &[String]) -> (usize, Mapeamento) {
+    let candidatos: Vec<(usize, Mapeamento)> = linhas
         .iter()
         .take(20)
         .enumerate()
-        .map(|(i, l)| (i, Mapeamento::detectar(&textos(l))))
-        .find(|(_, m)| m.completo())
-        .unwrap_or_else(|| (0, Mapeamento::detectar(&textos(&linhas[0]))))
+        .map(|(i, l)| {
+            let textos: Vec<String> = l.celulas.iter().map(Celula::como_texto).collect();
+            let mut mapa = Mapeamento::detectar(&textos);
+            // Os ajustes do usuário (--mapear) também valem para achar o
+            // cabeçalho; numa linha sem a coluna indicada, eles não se aplicam.
+            let _ = mapa.ajustar(ajustes, &textos);
+            (i, mapa)
+        })
+        .collect();
+    if let Some(completo) = candidatos.iter().find(|(_, m)| m.completo()) {
+        return completo.clone();
+    }
+    // Nenhuma linha serve: fica a que mais se parece com um cabeçalho, para a
+    // mensagem de erro mostrar as colunas certas (e não o título do extrato).
+    candidatos
+        .into_iter()
+        .max_by_key(|(i, m)| (m.identificados(), std::cmp::Reverse(*i)))
+        .unwrap_or_default()
 }
 
 fn interpretar_linha(
@@ -352,11 +427,13 @@ fn interpretar_linha(
     };
     let descricao =
         texto(Campo::Descricao).ok_or_else(|| Erro::Validacao("descrição vazia".into()))?;
-    let valor = match celula(Campo::Valor) {
-        Celula::Numero(n) => *n,
-        Celula::Texto(t) => valores::interpretar_valor(t)?,
-        Celula::Vazia => return Err(Erro::Validacao("valor vazio".into())),
-        Celula::Data(_) => return Err(Erro::Validacao("a coluna de valor contém uma data".into())),
+    let (valor, natureza) = if mapeamento.usa_credito_debito() {
+        valor_de_credito_e_debito(celula(Campo::Credito), celula(Campo::Debito))?
+    } else {
+        match ler_valor(celula(Campo::Valor))? {
+            Some(lido) => lido,
+            None => return Err(Erro::Validacao("valor vazio".into())),
+        }
     };
     if valor.is_zero() {
         return Err(Erro::Validacao("valor zero".into()));
@@ -364,10 +441,15 @@ fn interpretar_linha(
     // Garante já na prévia que o valor cabe em centavos (até 2 casas).
     para_centavos(valor)?;
 
-    let tipo = match texto(Campo::Tipo) {
-        Some(t) => t.parse::<TipoTransacao>()?,
-        None if valor.is_sign_negative() != opcoes.positivo_e_despesa => TipoTransacao::Despesa,
-        None => TipoTransacao::Receita,
+    // A natureza explícita (sufixo D/C, coluna de crédito ou débito) vem
+    // antes da coluna de tipo e do sinal do valor.
+    let tipo = match (natureza, texto(Campo::Tipo)) {
+        (Some(tipo), _) => tipo,
+        (None, Some(t)) => t.parse::<TipoTransacao>()?,
+        (None, None) if valor.is_sign_negative() != opcoes.positivo_e_despesa => {
+            TipoTransacao::Despesa
+        }
+        (None, None) => TipoTransacao::Receita,
     };
 
     let transacao = NovaTransacao {
@@ -492,6 +574,135 @@ Saldo final;;4.951,10;
 
     fn previa(conn: &Connection) -> PreviaImportacao {
         interpretar_csv_em_memoria(conn, EXTRATO, &Opcoes::default()).unwrap()
+    }
+
+    /// Prévia de um CSV escrito no teste, com as opções dadas.
+    fn previa_de(csv: &str, opcoes: &Opcoes) -> PreviaImportacao {
+        let conn = abrir_em_memoria().unwrap();
+        interpretar_csv_em_memoria(&conn, csv, opcoes).unwrap()
+    }
+
+    /// (linha, valor com sinal) de cada registro, para comparar fácil.
+    fn valores(p: &PreviaImportacao) -> Vec<(usize, String)> {
+        p.registros
+            .iter()
+            .map(|r| {
+                let sinal = match r.transacao.tipo {
+                    TipoTransacao::Receita => "+",
+                    TipoTransacao::Despesa => "-",
+                };
+                (r.linha, format!("{sinal}{}", r.transacao.valor))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn colunas_de_credito_e_debito() {
+        let p = previa_de(
+            "Data;Histórico;Crédito;Débito;Saldo\n\
+             01/12/2026;Pix recebido;500,00;;1.500,00\n\
+             02/12/2026;Mercado;;-120,50;1.379,50\n\
+             03/12/2026;Tarifa;0,00;30,00;1.349,50\n\
+             04/12/2026;Estorno estranho;10,00;10,00;1.349,50\n\
+             05/12/2026;Sem valor;;;1.349,50\n",
+            &Opcoes::default(),
+        );
+        assert!(p.mapeamento.usa_credito_debito());
+        assert_eq!(
+            valores(&p),
+            vec![
+                (2, "+500.00".into()),
+                (3, "-120.50".into()),
+                (4, "-30.00".into())
+            ],
+            "débito é despesa mesmo escrito negativo; 0,00 conta como vazio"
+        );
+        let erros: Vec<(usize, &str)> = p
+            .erros
+            .iter()
+            .map(|e| (e.linha, e.mensagem.as_str()))
+            .collect();
+        assert_eq!(
+            erros,
+            vec![
+                (5, "a linha tem valor de crédito e de débito ao mesmo tempo"),
+                (6, "valor vazio")
+            ]
+        );
+    }
+
+    #[test]
+    fn natureza_explicita_vence_a_opcao_de_positivos() {
+        let csv = "Data;Descrição;Valor\n01/12/2026;Compra;80,00 D\n02/12/2026;Estorno;80,00 C\n03/12/2026;Loja;50,00\n";
+        let fatura = Opcoes {
+            positivo_e_despesa: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            valores(&previa_de(csv, &fatura)),
+            vec![
+                (2, "-80.00".into()),
+                (3, "+80.00".into()),
+                (4, "-50.00".into())
+            ],
+            "o C continua receita; só o valor sem sufixo segue a opção"
+        );
+    }
+
+    #[test]
+    fn linhas_de_saldo_sao_ignoradas_com_aviso() {
+        let p = previa_de(
+            "Data;Histórico;Valor\n\
+             01/12/2026;SALDO ANTERIOR;1.000,00\n\
+             02/12/2026;Pagamento saldo devedor;-200,00\n\
+             31/12/2026;Saldo do dia;800,00\n",
+            &Opcoes::default(),
+        );
+        assert_eq!(
+            valores(&p),
+            vec![(3, "-200.00".into())],
+            "só começa com saldo"
+        );
+        assert_eq!(p.total_linhas, 1);
+        assert!(p.erros.is_empty());
+        assert!(
+            p.avisos
+                .iter()
+                .any(|a| a.contains("2 linha(s) de saldo") && a.contains("linha 2, 4")),
+            "{:?}",
+            p.avisos
+        );
+    }
+
+    #[test]
+    fn mapear_tambem_acha_o_cabecalho_depois_do_preambulo() {
+        let csv = "Extrato fictício\nConta 0000\nQuando;O quê;Quanto\n01/12/2026;Mercado;-10,00\n";
+        let opcoes = Opcoes {
+            ajustes_mapeamento: vec![
+                "data=Quando".into(),
+                "descricao=O quê".into(),
+                "valor=Quanto".into(),
+            ],
+            ..Default::default()
+        };
+        let p = previa_de(csv, &opcoes);
+        assert_eq!(p.linha_cabecalho, 3);
+        assert_eq!(valores(&p), vec![(4, "-10.00".into())]);
+    }
+
+    #[test]
+    fn erro_de_colunas_mostra_a_linha_que_parece_cabecalho() {
+        let conn = abrir_em_memoria().unwrap();
+        let erro = interpretar_csv_em_memoria(
+            &conn,
+            "Extrato fictício\nData;Histórico;Quanto\n01/12/2026;Mercado;-10,00\n",
+            &Opcoes::default(),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(erro.contains("valor (ou credito e debito)"), "{erro}");
+        assert!(erro.contains("Data | Histórico | Quanto"), "{erro}");
+        assert!(!erro.contains("Extrato fictício"), "{erro}");
     }
 
     #[test]

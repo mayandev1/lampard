@@ -15,20 +15,24 @@ pub enum Campo {
     Tipo,
     Categoria,
     Conta,
+    /// Coluna só com entradas (receitas), quando o extrato separa crédito e
+    /// débito em vez de ter uma coluna de valor com sinal.
+    Credito,
+    /// Coluna só com saídas (despesas).
+    Debito,
 }
 
 impl Campo {
-    pub const TODOS: [Campo; 6] = [
+    pub const TODOS: [Campo; 8] = [
         Campo::Data,
         Campo::Descricao,
         Campo::Valor,
+        Campo::Credito,
+        Campo::Debito,
         Campo::Tipo,
         Campo::Categoria,
         Campo::Conta,
     ];
-
-    /// Campos sem os quais não é possível importar.
-    pub const OBRIGATORIOS: [Campo; 3] = [Campo::Data, Campo::Descricao, Campo::Valor];
 
     pub fn nome(self) -> &'static str {
         match self {
@@ -38,6 +42,8 @@ impl Campo {
             Campo::Tipo => "tipo",
             Campo::Categoria => "categoria",
             Campo::Conta => "conta",
+            Campo::Credito => "credito",
+            Campo::Debito => "debito",
         }
     }
 
@@ -78,6 +84,15 @@ impl Campo {
             ],
             Campo::Categoria => &["categoria", "category"],
             Campo::Conta => &["conta", "origem", "banco", "cartao", "account"],
+            Campo::Credito => &[
+                "credito",
+                "creditos",
+                "credito r$",
+                "entrada",
+                "entradas",
+                "credit",
+            ],
+            Campo::Debito => &["debito", "debitos", "debito r$", "saida", "saidas", "debit"],
         }
     }
 
@@ -90,6 +105,8 @@ impl Campo {
             Campo::Tipo => "tipo",
             Campo::Categoria => "categoria",
             Campo::Conta => "conta",
+            Campo::Credito => "credito",
+            Campo::Debito => "debito",
         }
     }
 }
@@ -110,7 +127,7 @@ impl FromStr for Campo {
             .find(|c| c.nome() == procurado)
             .ok_or_else(|| {
                 Erro::Validacao(format!(
-                    "campo desconhecido: \"{texto}\" (use data, descricao, valor, tipo, categoria ou conta)"
+                    "campo desconhecido: \"{texto}\" (use data, descricao, valor, credito, debito, tipo, categoria ou conta)"
                 ))
             })
     }
@@ -119,7 +136,7 @@ impl FromStr for Campo {
 /// Coluna (índice começando em 0) de cada campo.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Mapeamento {
-    colunas: [Option<usize>; 6],
+    colunas: [Option<usize>; 8],
 }
 
 impl Mapeamento {
@@ -131,12 +148,30 @@ impl Mapeamento {
         self.colunas[campo as usize] = coluna;
     }
 
-    /// Campos obrigatórios ainda sem coluna.
+    /// O valor vem de colunas separadas de crédito e débito (e não há uma
+    /// coluna de valor, que teria preferência).
+    pub fn usa_credito_debito(&self) -> bool {
+        self.coluna(Campo::Valor).is_none()
+            && (self.coluna(Campo::Credito).is_some() || self.coluna(Campo::Debito).is_some())
+    }
+
+    /// Campos obrigatórios ainda sem coluna: data, descrição e o valor (uma
+    /// coluna de valor, ou de crédito e/ou débito).
     pub fn faltando(&self) -> Vec<Campo> {
-        Campo::OBRIGATORIOS
+        let mut faltando: Vec<Campo> = [Campo::Data, Campo::Descricao]
             .into_iter()
             .filter(|&c| self.coluna(c).is_none())
-            .collect()
+            .collect();
+        if self.coluna(Campo::Valor).is_none() && !self.usa_credito_debito() {
+            faltando.push(Campo::Valor);
+        }
+        faltando
+    }
+
+    /// Quantos campos foram identificados (para escolher a linha que mais
+    /// parece um cabeçalho).
+    pub fn identificados(&self) -> usize {
+        self.colunas.iter().flatten().count()
     }
 
     pub fn completo(&self) -> bool {
@@ -159,7 +194,18 @@ impl Mapeamento {
             });
             mapa.definir(campo, encontrada);
         }
-        for campo in Campo::TODOS {
+        // Crédito e débito antes do valor: "Valor Crédito" é crédito.
+        let ordem = [
+            Campo::Data,
+            Campo::Descricao,
+            Campo::Credito,
+            Campo::Debito,
+            Campo::Valor,
+            Campo::Tipo,
+            Campo::Categoria,
+            Campo::Conta,
+        ];
+        for campo in ordem {
             if mapa.coluna(campo).is_none() {
                 let encontrada = (0..nomes.len()).find(|&i| {
                     livre(&mapa, i) && contem_palavra(&nomes[i], campo.palavra_principal())
@@ -255,6 +301,38 @@ mod testes {
         assert_eq!(m.coluna(Campo::Conta), Some(4));
         assert_eq!(m.coluna(Campo::Categoria), None);
         assert!(m.completo());
+    }
+
+    #[test]
+    fn detecta_colunas_de_credito_e_debito() {
+        let c = cab(&[
+            "Data",
+            "Histórico",
+            "Docto.",
+            "Crédito (R$)",
+            "Débito (R$)",
+            "Saldo (R$)",
+        ]);
+        let m = Mapeamento::detectar(&c);
+        assert_eq!(m.coluna(Campo::Credito), Some(3));
+        assert_eq!(m.coluna(Campo::Debito), Some(4));
+        assert_eq!(m.coluna(Campo::Valor), None, "saldo nunca é valor");
+        assert!(m.usa_credito_debito() && m.completo());
+
+        let m = Mapeamento::detectar(&cab(&[
+            "Data",
+            "Descrição",
+            "Valor Crédito",
+            "Valor Débito",
+        ]));
+        assert_eq!(m.coluna(Campo::Credito), Some(2));
+        assert_eq!(m.coluna(Campo::Debito), Some(3));
+        assert_eq!(m.coluna(Campo::Valor), None);
+
+        // "Crédito/Débito" é a coluna de tipo (C ou D), não de valor.
+        let m = Mapeamento::detectar(&cab(&["Data", "Descrição", "Valor", "Crédito/Débito"]));
+        assert_eq!(m.coluna(Campo::Tipo), Some(3));
+        assert!(!m.usa_credito_debito());
     }
 
     #[test]

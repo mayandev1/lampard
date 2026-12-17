@@ -29,7 +29,9 @@ pub fn ler(bytes: &[u8], separador: Option<char>) -> Resultado<Vec<LinhaBruta>> 
     let mut linhas = Vec::new();
     for registro in leitor.records() {
         let registro = registro.map_err(|e| Erro::Validacao(format!("CSV malformado: {e}")))?;
-        let numero = registro.position().map_or(0, |p| p.line() as usize);
+        let numero = registro
+            .position()
+            .map_or(0, |p| linha_real(texto.as_bytes(), p));
         let celulas = registro
             .iter()
             .map(|c| {
@@ -44,6 +46,22 @@ pub fn ler(bytes: &[u8], separador: Option<char>) -> Resultado<Vec<LinhaBruta>> 
         linhas.push(LinhaBruta { numero, celulas });
     }
     Ok(linhas)
+}
+
+/// Linha do arquivo onde o registro começa, contando a partir de 1.
+///
+/// O leitor de CSV pula linhas em branco, mas a posição que ele informa fica
+/// no fim do registro anterior. Sem este ajuste, depois de uma linha em
+/// branco os erros apontariam para a linha errada.
+fn linha_real(bytes: &[u8], posicao: &csv::Position) -> usize {
+    let quebras = bytes
+        .get(posicao.byte() as usize..)
+        .unwrap_or_default()
+        .iter()
+        .take_while(|b| matches!(b, b'\n' | b'\r'))
+        .filter(|&&b| b == b'\n')
+        .count();
+    posicao.line() as usize + quebras
 }
 
 /// Decodifica UTF-8 (removendo o BOM) ou, se não for UTF-8 válido, Windows-1252.
@@ -162,5 +180,16 @@ mod testes {
     fn separador_manual() {
         let linhas = ler(b"a|b\n1|2\n", Some('|')).unwrap();
         assert_eq!(textos(&linhas)[1], vec!["1", "2"]);
+    }
+
+    #[test]
+    fn numera_as_linhas_mesmo_com_linhas_em_branco() {
+        let texto = "Data;Valor\n\n01/12/2026;1\n\n\n02/12/2026;2\r\n\r\n03/12/2026;3\n";
+        let numeros: Vec<usize> = ler(texto.as_bytes(), None)
+            .unwrap()
+            .iter()
+            .map(|l| l.numero)
+            .collect();
+        assert_eq!(numeros, vec![1, 3, 6, 8]);
     }
 }

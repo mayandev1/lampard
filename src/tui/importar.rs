@@ -373,6 +373,23 @@ mod testes {
     }
 
     #[test]
+    fn importa_extrato_de_banco_com_credito_e_debito() {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/extrato_credito_debito.csv");
+        let mut conn = abrir_em_memoria().unwrap();
+        let mut tela = TelaImportar::nova(&conn).unwrap();
+        ler(&mut conn, &mut tela, &fixture);
+        assert_eq!(tela.modo, Modo::Previa);
+        let texto = tela.linhas.join("\n");
+        assert!(texto.contains("credito    ← \"Crédito (R$)\""), "{texto}");
+        assert!(texto.contains("linha(s) de saldo ignorada(s)"), "{texto}");
+        assert_eq!(tela.a_gravar(), 5);
+
+        enviar(&mut conn, &mut tela, &[KeyCode::Enter, KeyCode::Char('s')]);
+        assert_eq!(total_transacoes(&conn), 5);
+    }
+
+    #[test]
     fn positivos_como_despesa_vale_na_previa() {
         let pasta = PastaTemporaria::nova();
         let arquivo = pasta.caminho().join("fatura.csv");

@@ -6,6 +6,31 @@ use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 
 use crate::erro::{Erro, Resultado};
+use crate::modelos::TipoTransacao;
+
+/// Separa o sufixo de natureza que vários bancos usam no valor: `150,00 D`
+/// (débito, uma despesa) e `150,00 C` (crédito, uma receita). Devolve o
+/// valor sem o sufixo e a natureza, se havia uma.
+///
+/// O sufixo só vale depois de um número (`10 D`, `10,00D`), para não
+/// confundir com texto que termine em "c" ou "d".
+pub fn separar_natureza(texto: &str) -> (&str, Option<TipoTransacao>) {
+    let aparado = texto.trim_end();
+    let Some(ultimo) = aparado.chars().next_back() else {
+        return (texto, None);
+    };
+    let natureza = match ultimo.to_ascii_uppercase() {
+        'D' => TipoTransacao::Despesa,
+        'C' => TipoTransacao::Receita,
+        _ => return (texto, None),
+    };
+    let resto = aparado[..aparado.len() - 1].trim_end();
+    if resto.ends_with(|c: char| c.is_ascii_digit() || c == ')') {
+        (resto, Some(natureza))
+    } else {
+        (texto, None)
+    }
+}
 
 /// Interpreta um valor monetário escrito em formato brasileiro ou internacional.
 ///
@@ -170,6 +195,26 @@ mod testes {
         assert_eq!(v("1,250.50"), "1250.5");
         assert_eq!(v("12.5"), "12.5");
         assert_eq!(v("42"), "42");
+    }
+
+    #[test]
+    fn sufixo_de_natureza() {
+        use TipoTransacao::{Despesa, Receita};
+        assert_eq!(separar_natureza("150,00 D"), ("150,00", Some(Despesa)));
+        assert_eq!(separar_natureza("150,00C"), ("150,00", Some(Receita)));
+        assert_eq!(
+            separar_natureza(" 1.234,56 d "),
+            (" 1.234,56", Some(Despesa))
+        );
+        assert_eq!(separar_natureza("(12,00) D"), ("(12,00)", Some(Despesa)));
+        assert_eq!(separar_natureza("150,00"), ("150,00", None));
+        assert_eq!(
+            separar_natureza("ABC"),
+            ("ABC", None),
+            "texto que termina em c"
+        );
+        assert_eq!(separar_natureza("D"), ("D", None));
+        assert_eq!(separar_natureza(""), ("", None));
     }
 
     #[test]

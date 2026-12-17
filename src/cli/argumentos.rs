@@ -57,7 +57,8 @@ pub struct ArgsImportar {
     pub arquivo: PathBuf,
     /// Indica a coluna de um campo: campo=coluna (nome ou número). Pode repetir.
     ///
-    /// Campos: data, descricao, valor, tipo, categoria, conta.
+    /// Campos: data, descricao, valor, credito, debito, tipo, categoria, conta.
+    /// Extratos com colunas separadas de crédito e débito dispensam "valor".
     /// Exemplo: --mapear valor="Valor (R$)" --mapear data=1
     #[arg(long = "mapear", value_name = "CAMPO=COLUNA")]
     pub mapear: Vec<String>,

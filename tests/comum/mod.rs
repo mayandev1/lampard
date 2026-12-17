@@ -33,6 +33,12 @@ impl Drop for PastaTemporaria {
     }
 }
 
+/// Extrato fictício no formato de muitos bancos: preâmbulo, colunas de
+/// crédito e débito, linhas de saldo, Windows-1252 e quebras CRLF.
+pub fn extrato_credito_debito() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/extrato_credito_debito.csv")
+}
+
 /// Caminho do extrato fictício usado em exemplos e testes.
 pub fn extrato_exemplo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/extrato_exemplo.csv")

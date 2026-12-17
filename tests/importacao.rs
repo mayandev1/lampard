@@ -2,7 +2,7 @@
 
 mod comum;
 
-use comum::{PastaTemporaria, extrato_exemplo};
+use comum::{PastaTemporaria, extrato_credito_debito, extrato_exemplo};
 use lampard::banco::{self, transacoes};
 use lampard::importadores::{self, Campo, Opcoes};
 use lampard::modelos::TipoTransacao;
@@ -124,4 +124,55 @@ fn formato_desconhecido_e_arquivo_inexistente() {
     );
     let ausente = importadores::preparar(&conn, "nao-existe.csv".as_ref(), &Opcoes::default());
     assert!(ausente.unwrap_err().to_string().contains("não encontrado"));
+}
+
+#[test]
+fn importa_extrato_com_credito_debito_e_saldos() {
+    let tmp = PastaTemporaria::nova("credito-debito");
+    let mut conn = banco::abrir(&tmp.caminho().join("lampard.db")).unwrap();
+    let previa =
+        importadores::preparar(&conn, &extrato_credito_debito(), &Opcoes::default()).unwrap();
+
+    assert_eq!(
+        previa.linha_cabecalho, 5,
+        "contando o preâmbulo e a linha em branco"
+    );
+    assert_eq!(
+        previa.coluna_de(Campo::Credito),
+        Some("Crédito (R$)"),
+        "Windows-1252"
+    );
+    assert_eq!(previa.coluna_de(Campo::Debito), Some("Débito (R$)"));
+    assert!(previa.erros.is_empty(), "{:?}", previa.erros);
+    assert!(
+        previa.avisos.iter().any(|a| a.contains("linha 6, 12")),
+        "{:?}",
+        previa.avisos
+    );
+
+    importadores::confirmar(&mut conn, &previa, false).unwrap();
+    let todas = transacoes::listar(&conn, &Default::default()).unwrap();
+    let resumo: Vec<(TipoTransacao, String)> = todas
+        .iter()
+        .rev()
+        .map(|t| (t.tipo, t.valor.to_string()))
+        .collect();
+    use TipoTransacao::{Despesa, Receita};
+    assert_eq!(
+        resumo,
+        vec![
+            (Receita, "1500.00".into()),
+            (Despesa, "245.90".into()),
+            (Despesa, "189.32".into()),
+            (Despesa, "32.50".into()),
+            (Receita, "12.47".into()),
+        ]
+    );
+    let saldo_ignorado = todas.iter().all(|t| !t.descricao.contains("SALDO"));
+    assert!(saldo_ignorado);
+    let mercado = todas
+        .iter()
+        .find(|t| t.descricao.contains("SUPERMERCADO"))
+        .unwrap();
+    assert_eq!(mercado.categoria.as_deref(), Some("Alimentação"));
 }

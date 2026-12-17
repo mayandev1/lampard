@@ -4,7 +4,10 @@ mod comum;
 
 use std::path::Path;
 
-use comum::{PastaTemporaria, erro, extrato_exemplo, lampard, lampard_com_entrada, texto};
+use comum::{
+    PastaTemporaria, erro, extrato_credito_debito, extrato_exemplo, lampard, lampard_com_entrada,
+    texto,
+};
 
 fn importar_exemplo(pasta: &Path) {
     let extrato = extrato_exemplo();
@@ -399,4 +402,23 @@ fn periodos_por_ano_intervalo_aberto_e_limite() {
         limitada.contains("limite de 2 linha(s) atingido"),
         "{limitada}"
     );
+}
+
+#[test]
+fn importa_extrato_de_banco_com_credito_e_debito() {
+    let tmp = PastaTemporaria::nova("cli-credito-debito");
+    let p = tmp.caminho();
+    let extrato = extrato_credito_debito();
+    let saida = lampard(p, &["importar", extrato.to_str().unwrap(), "--sim"]);
+    assert!(saida.status.success(), "{}", erro(&saida));
+    let texto = texto(&saida);
+    assert!(texto.contains("Cabeçalho na linha 5"), "{texto}");
+    assert!(texto.contains("credito    ← \"Crédito (R$)\""), "{texto}");
+    assert!(texto.contains("2 linha(s) de saldo ignorada(s)"), "{texto}");
+    assert!(texto.contains("5 importada(s)"), "{texto}");
+
+    let resumo = comum::texto(&lampard(p, &["relatorio", "--periodo", "2026-12"]));
+    for valor in ["R$ 1.512,47", "R$ 467,72", "R$ 1.044,75"] {
+        assert!(resumo.contains(valor), "falta {valor}:\n{resumo}");
+    }
 }

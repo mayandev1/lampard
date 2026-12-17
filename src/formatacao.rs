@@ -116,6 +116,11 @@ pub fn previa_importacao(p: &PreviaImportacao, limite: usize, incluir_duplicadas
         p.linha_cabecalho
     );
     for campo in Campo::TODOS {
+        // Crédito e débito só aparecem nos extratos que os usam.
+        let separado = matches!(campo, Campo::Credito | Campo::Debito);
+        if separado && !p.mapeamento.usa_credito_debito() {
+            continue;
+        }
         let coluna = p
             .coluna_de(campo)
             .map_or_else(|| "—".to_string(), |c| format!("\"{c}\""));
