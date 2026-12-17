@@ -319,7 +319,7 @@ impl TelaRelatorios {
                 if arquivo.trim().is_empty() {
                     return Efeito::Aviso(Aviso::Erro("informe o nome do arquivo".into()));
                 }
-                let caminho = expandir_caminho(arquivo.trim());
+                let caminho = campo::expandir_caminho(arquivo.trim());
                 if caminho.exists() {
                     self.modo = Modo::ConfirmarSobrescrever {
                         formato,
@@ -375,7 +375,7 @@ impl TelaRelatorios {
                 self.modo = Modo::Normal;
                 let absoluto = std::path::absolute(caminho).unwrap_or_else(|_| caminho.into());
                 Efeito::Aviso(Aviso::Info(format!(
-                    "Exportado para {}. O arquivo tem dados pessoais: guarde-o com cuidado.",
+                    "Relatório exportado; ele tem dados pessoais, guarde-o com cuidado: {}",
                     absoluto.display()
                 )))
             }
@@ -410,16 +410,6 @@ fn trocar_extensao(arquivo: &str, formato: FormatoExportacao) -> String {
         }
     }
     arquivo.into()
-}
-
-/// `~` e `~/…` apontam para a pasta pessoal, como no shell.
-fn expandir_caminho(texto: &str) -> PathBuf {
-    let pessoal = std::env::var_os("HOME").filter(|h| !h.is_empty());
-    match (texto, pessoal) {
-        ("~", Some(home)) => PathBuf::from(home),
-        (t, Some(home)) if t.starts_with("~/") => PathBuf::from(home).join(&t[2..]),
-        (t, _) => PathBuf::from(t),
-    }
 }
 
 #[cfg(test)]
@@ -630,15 +620,7 @@ mod testes {
     }
 
     #[test]
-    fn caminhos_com_til_e_extensoes() {
-        if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
-            assert_eq!(
-                expandir_caminho("~/x.pdf"),
-                PathBuf::from(&home).join("x.pdf")
-            );
-            assert_eq!(expandir_caminho("~"), PathBuf::from(home));
-        }
-        assert_eq!(expandir_caminho("a/~/b"), PathBuf::from("a/~/b"));
+    fn troca_so_extensoes_conhecidas() {
         assert_eq!(
             trocar_extensao("Relatorio.PDF", FormatoExportacao::Csv),
             "Relatorio.csv"

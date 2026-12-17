@@ -11,6 +11,8 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use rusqlite::Connection;
 
 use super::categorias::TelaCategorias;
+use super::configuracoes::TelaConfiguracoes;
+use super::importar::TelaImportar;
 use super::relatorios::TelaRelatorios;
 use super::transacoes::TelaTransacoes;
 use crate::banco::transacoes::{self, Filtro};
@@ -54,8 +56,8 @@ impl ItemMenu {
     }
 
     /// Telas com conteúdo navegável, que recebem o foco com Enter.
-    fn tem_conteudo(self) -> bool {
-        matches!(self, Self::Transacoes | Self::Categorias | Self::Relatorios)
+    pub fn tem_conteudo(self) -> bool {
+        !matches!(self, Self::Dashboard | Self::Sair)
     }
 }
 
@@ -109,6 +111,8 @@ pub struct App {
     pub transacoes: TelaTransacoes,
     pub categorias: TelaCategorias,
     pub relatorios: TelaRelatorios,
+    pub importar: TelaImportar,
+    pub configuracoes: TelaConfiguracoes,
     /// O banco não tem nenhuma transação (primeiro uso).
     pub banco_vazio: bool,
     pub ajuda_aberta: bool,
@@ -121,22 +125,20 @@ impl App {
     /// transação mais recente (mesma regra do relatório de comparação), para
     /// não começar num mês vazio; sem transações, no mês atual.
     pub fn novo(conn: Connection) -> Resultado<Self> {
-        let ultima = transacoes::listar(
-            &conn,
-            &Filtro {
-                limite: Some(1),
-                ..Default::default()
-            },
-        )?;
-        let referencia = ultima
-            .first()
-            .map(|t| t.data)
-            .unwrap_or_else(|| Local::now().date_naive());
-        let periodo = Periodo::mes(referencia.year(), referencia.month())?;
+        let ultimo_mes = mes_mais_recente(&conn)?;
+        let periodo = match ultimo_mes {
+            Some(mes) => mes,
+            None => {
+                let hoje = Local::now().date_naive();
+                Periodo::mes(hoje.year(), hoje.month())?
+            }
+        };
         let dashboard = carregar_dashboard(&conn, periodo)?;
         let transacoes = TelaTransacoes::nova(&conn, periodo)?;
         let categorias = TelaCategorias::nova(&conn)?;
         let relatorios = TelaRelatorios::nova(&conn, periodo);
+        let importar = TelaImportar::nova(&conn)?;
+        let configuracoes = TelaConfiguracoes::nova(&conn)?;
         Ok(Self {
             conn,
             selecionado: 0,
@@ -146,7 +148,9 @@ impl App {
             transacoes,
             categorias,
             relatorios,
-            banco_vazio: ultima.is_empty(),
+            importar,
+            configuracoes,
+            banco_vazio: ultimo_mes.is_none(),
             ajuda_aberta: false,
             aviso: None,
             sair: false,
@@ -180,6 +184,8 @@ impl App {
                 ItemMenu::Transacoes => self.transacoes.tratar_tecla(&self.conn, tecla),
                 ItemMenu::Categorias => self.categorias.tratar_tecla(&mut self.conn, tecla),
                 ItemMenu::Relatorios => self.relatorios.tratar_tecla(&self.conn, tecla),
+                ItemMenu::Importar => self.importar.tratar_tecla(&mut self.conn, tecla),
+                ItemMenu::Configuracoes => self.configuracoes.tratar_tecla(&self.conn, tecla),
                 _ => Efeito::Voltar,
             };
             match efeito {
@@ -248,10 +254,14 @@ impl App {
     /// Depois de gravar algo, atualiza todas as telas: uma mudança feita
     /// numa delas (ex.: renomear categoria) aparece nas outras.
     fn recarregar_tudo(&mut self) {
-        let resultado = carregar_dashboard(&self.conn, self.periodo)
+        let resultado = self
+            .sair_do_banco_vazio()
+            .and_then(|()| carregar_dashboard(&self.conn, self.periodo))
             .map(|d| self.dashboard = d)
             .and_then(|()| self.transacoes.recarregar(&self.conn))
-            .and_then(|()| self.categorias.recarregar(&self.conn));
+            .and_then(|()| self.categorias.recarregar(&self.conn))
+            .and_then(|()| self.importar.recarregar(&self.conn))
+            .and_then(|()| self.configuracoes.recarregar(&self.conn));
         self.relatorios.gerar(&self.conn);
         if let Err(erro) = resultado {
             self.aviso = Some(Aviso::Erro(format!(
@@ -259,6 +269,37 @@ impl App {
             )));
         }
     }
+
+    /// Na primeira importação, as telas abertas no mês atual (vazio) passam
+    /// para o mês da transação mais recente, como ao abrir a TUI.
+    fn sair_do_banco_vazio(&mut self) -> Resultado<()> {
+        if !self.banco_vazio {
+            return Ok(());
+        }
+        let Some(mes) = mes_mais_recente(&self.conn)? else {
+            return Ok(());
+        };
+        self.banco_vazio = false;
+        self.periodo = mes;
+        self.transacoes = TelaTransacoes::nova(&self.conn, mes)?;
+        self.relatorios = TelaRelatorios::nova(&self.conn, mes);
+        Ok(())
+    }
+}
+
+/// Mês da transação mais recente; `None` se o banco não tem transações.
+fn mes_mais_recente(conn: &Connection) -> Resultado<Option<Periodo>> {
+    let ultima = transacoes::listar(
+        conn,
+        &Filtro {
+            limite: Some(1),
+            ..Default::default()
+        },
+    )?;
+    ultima
+        .first()
+        .map(|t| Periodo::mes(t.data.year(), t.data.month()))
+        .transpose()
 }
 
 /// Mês anterior ou seguinte a `periodo` (que deve ser um mês inteiro).

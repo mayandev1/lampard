@@ -2,6 +2,9 @@
 
 use std::fmt::Write;
 
+use crate::importadores::{Campo, PreviaImportacao};
+use crate::modelos::TipoTransacao;
+use crate::modelos::dinheiro::formatar_brl;
 use crate::relatorios::{Alinhamento, Coluna, Conteudo, Relatorio, Secao};
 
 /// Largura máxima de uma coluna de texto no terminal.
@@ -94,6 +97,98 @@ pub fn tabela(colunas: &[Coluna], linhas: &[Vec<String>]) -> String {
             .map(|((c, &l), v)| preencher(&cortar(v, l), l, c.alinhamento))
             .collect();
         let _ = writeln!(saida, "{}", celulas.join("  ").trim_end());
+    }
+    saida
+}
+
+/// Prévia de uma importação: colunas identificadas, contagens, as primeiras
+/// `limite` linhas válidas, erros e avisos. Usada pela CLI e pela TUI.
+pub fn previa_importacao(p: &PreviaImportacao, limite: usize, incluir_duplicadas: bool) -> String {
+    let mut saida = String::new();
+    let _ = writeln!(saida, "Arquivo: {} ({})", p.arquivo, p.formato);
+    let _ = writeln!(
+        saida,
+        "Cabeçalho na linha {}. Colunas identificadas:",
+        p.linha_cabecalho
+    );
+    for campo in Campo::TODOS {
+        let coluna = p
+            .coluna_de(campo)
+            .map_or_else(|| "—".to_string(), |c| format!("\"{c}\""));
+        let _ = writeln!(saida, "  {:<10} ← {coluna}", campo.nome());
+    }
+
+    let _ = writeln!(
+        saida,
+        "\n{} linha(s) de dados: {} válida(s) ({} nova(s), {} duplicada(s)), {} com erro.",
+        p.total_linhas,
+        p.registros.len(),
+        p.novos(),
+        p.duplicados(),
+        p.erros.len()
+    );
+
+    if !p.registros.is_empty() {
+        let _ = writeln!(
+            saida,
+            "\nPrévia ({} de {}):",
+            limite.min(p.registros.len()),
+            p.registros.len()
+        );
+        let colunas: Vec<Coluna> = [
+            ("Linha", Alinhamento::Direita),
+            ("Data", Alinhamento::Esquerda),
+            ("Descrição", Alinhamento::Esquerda),
+            ("Categoria", Alinhamento::Esquerda),
+            ("Valor", Alinhamento::Direita),
+            ("Situação", Alinhamento::Esquerda),
+        ]
+        .into_iter()
+        .map(|(nome, alinhamento)| Coluna {
+            nome,
+            alinhamento,
+            peso: 1,
+        })
+        .collect();
+        let linhas: Vec<Vec<String>> = p
+            .registros
+            .iter()
+            .take(limite)
+            .map(|r| {
+                let t = &r.transacao;
+                let valor = match t.tipo {
+                    TipoTransacao::Receita => t.valor,
+                    TipoTransacao::Despesa => -t.valor,
+                };
+                let situacao = match (r.duplicada, incluir_duplicadas) {
+                    (false, _) => "nova",
+                    (true, false) => "duplicada (ignorada)",
+                    (true, true) => "duplicada (será importada)",
+                };
+                vec![
+                    r.linha.to_string(),
+                    t.data.format("%d/%m/%Y").to_string(),
+                    t.descricao.clone(),
+                    r.categoria.clone().unwrap_or_else(|| "—".into()),
+                    formatar_brl(valor),
+                    situacao.into(),
+                ]
+            })
+            .collect();
+        saida.push_str(&tabela(&colunas, &linhas));
+    }
+
+    if !p.erros.is_empty() {
+        let _ = writeln!(saida, "\nLinhas com erro (não serão importadas):");
+        for e in &p.erros {
+            let _ = writeln!(saida, "  linha {}: {}", e.linha, e.mensagem);
+        }
+    }
+    if !p.avisos.is_empty() {
+        let _ = writeln!(saida, "\nAvisos:");
+        for a in &p.avisos {
+            let _ = writeln!(saida, "  • {a}");
+        }
     }
     saida
 }

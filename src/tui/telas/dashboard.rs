@@ -29,8 +29,8 @@ pub fn desenhar(frame: &mut Frame, area: Rect, app: &App) {
         let texto = vec![
             Line::styled("Nenhuma transação ainda.", estilo::TITULO),
             Line::from(""),
-            Line::from("Importe um extrato pela linha de comando:"),
-            Line::from("  lampard importar extrato.csv"),
+            Line::from("Importe um extrato na tela 2 Importar,"),
+            Line::from("ou pela linha de comando: lampard importar extrato.csv"),
         ];
         frame.render_widget(Paragraph::new(texto).wrap(Wrap { trim: false }), interno);
         return;

@@ -15,7 +15,9 @@
 mod app;
 mod campo;
 mod categorias;
+mod configuracoes;
 mod estilo;
+mod importar;
 mod relatorios;
 mod telas;
 mod transacoes;

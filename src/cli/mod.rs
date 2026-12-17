@@ -16,11 +16,11 @@ use rusqlite::Connection;
 pub use argumentos::Cli;
 use argumentos::*;
 
-use crate::banco::{self, categorias, configuracoes, importacoes, regras, transacoes};
+use crate::banco::{self, categorias, importacoes, regras, transacoes};
 use crate::categorizacao;
 use crate::erro::{Erro, Resultado};
 use crate::exportadores::{self, FormatoExportacao};
-use crate::importadores::{self, Campo, Opcoes, PreviaImportacao};
+use crate::importadores::{self, Opcoes, PreviaImportacao};
 use crate::modelos::dinheiro::formatar_brl;
 use crate::modelos::{Categoria, Periodo, TipoTransacao};
 use crate::relatorios::{self, Alinhamento, Coluna, Parametros, TipoRelatorio};
@@ -116,106 +116,7 @@ fn mostrar_previa(
     incluir_duplicadas: bool,
     out: &mut Saida<'_>,
 ) -> Resultado<()> {
-    out.linha(format!("Arquivo: {} ({})", p.arquivo, p.formato))?;
-    out.linha(format!(
-        "Cabeçalho na linha {}. Colunas identificadas:",
-        p.linha_cabecalho
-    ))?;
-    for campo in Campo::TODOS {
-        let coluna = p
-            .coluna_de(campo)
-            .map_or_else(|| "—".to_string(), |c| format!("\"{c}\""));
-        out.linha(format!("  {:<10} ← {coluna}", campo.nome()))?;
-    }
-
-    out.linha(format!(
-        "\n{} linha(s) de dados: {} válida(s) ({} nova(s), {} duplicada(s)), {} com erro.",
-        p.total_linhas,
-        p.registros.len(),
-        p.novos(),
-        p.duplicados(),
-        p.erros.len()
-    ))?;
-
-    if !p.registros.is_empty() {
-        out.linha(format!(
-            "\nPrévia ({} de {}):",
-            limite.min(p.registros.len()),
-            p.registros.len()
-        ))?;
-        let colunas = vec![
-            Coluna {
-                nome: "Linha",
-                alinhamento: Alinhamento::Direita,
-                peso: 1,
-            },
-            Coluna {
-                nome: "Data",
-                alinhamento: Alinhamento::Esquerda,
-                peso: 1,
-            },
-            Coluna {
-                nome: "Descrição",
-                alinhamento: Alinhamento::Esquerda,
-                peso: 1,
-            },
-            Coluna {
-                nome: "Categoria",
-                alinhamento: Alinhamento::Esquerda,
-                peso: 1,
-            },
-            Coluna {
-                nome: "Valor",
-                alinhamento: Alinhamento::Direita,
-                peso: 1,
-            },
-            Coluna {
-                nome: "Situação",
-                alinhamento: Alinhamento::Esquerda,
-                peso: 1,
-            },
-        ];
-        let linhas: Vec<Vec<String>> = p
-            .registros
-            .iter()
-            .take(limite)
-            .map(|r| {
-                let t = &r.transacao;
-                let valor = match t.tipo {
-                    TipoTransacao::Receita => t.valor,
-                    TipoTransacao::Despesa => -t.valor,
-                };
-                let situacao = match (r.duplicada, incluir_duplicadas) {
-                    (false, _) => "nova",
-                    (true, false) => "duplicada (ignorada)",
-                    (true, true) => "duplicada (será importada)",
-                };
-                vec![
-                    r.linha.to_string(),
-                    t.data.format("%d/%m/%Y").to_string(),
-                    t.descricao.clone(),
-                    r.categoria.clone().unwrap_or_else(|| "—".into()),
-                    formatar_brl(valor),
-                    situacao.into(),
-                ]
-            })
-            .collect();
-        out.escrever(&saida::tabela(&colunas, &linhas))?;
-    }
-
-    if !p.erros.is_empty() {
-        out.linha("\nLinhas com erro (não serão importadas):")?;
-        for e in &p.erros {
-            out.linha(format!("  linha {}: {}", e.linha, e.mensagem))?;
-        }
-    }
-    if !p.avisos.is_empty() {
-        out.linha("\nAvisos:")?;
-        for a in &p.avisos {
-            out.linha(format!("  • {a}"))?;
-        }
-    }
-    Ok(())
+    out.escrever(&saida::previa_importacao(p, limite, incluir_duplicadas))
 }
 
 fn listar_importacoes(conn: &Connection, out: &mut Saida<'_>) -> Resultado<()> {
@@ -561,7 +462,7 @@ fn comando_backup(
 ) -> Resultado<()> {
     match comando {
         ComandoBackup::Criar { destino } => {
-            let destino = destino.unwrap_or_else(|| destino_backup_padrao(caminho, "lampard"));
+            let destino = destino.unwrap_or_else(|| banco::destino_backup(caminho, "lampard"));
             banco::criar_backup(conn, &destino)?;
             out.linha(format!("✔ Backup criado em {}", destino.display()))
         }
@@ -584,7 +485,7 @@ fn comando_backup(
             {
                 return out.linha("Restauração cancelada: nada foi alterado.");
             }
-            let seguranca = destino_backup_padrao(caminho, "antes-de-restaurar");
+            let seguranca = banco::destino_backup(caminho, "antes-de-restaurar");
             banco::criar_backup(conn, &seguranca)?;
             banco::restaurar_backup(conn, &arquivo)?;
             out.linha(format!(
@@ -599,17 +500,6 @@ fn comando_backup(
     }
 }
 
-fn destino_backup_padrao(caminho_banco: &Path, prefixo: &str) -> PathBuf {
-    let pasta = caminho_banco
-        .parent()
-        .unwrap_or(Path::new("."))
-        .join("backups");
-    pasta.join(format!(
-        "{prefixo}-{}.db",
-        Local::now().format("%Y%m%d-%H%M%S")
-    ))
-}
-
 fn comando_banco(
     conn: &Connection,
     caminho: &Path,
@@ -618,23 +508,8 @@ fn comando_banco(
 ) -> Resultado<()> {
     match comando {
         ComandoBanco::Info => {
-            let contar = |tabela: &str| -> Resultado<i64> {
-                Ok(conn.query_row(&format!("SELECT COUNT(*) FROM {tabela}"), [], |l| l.get(0))?)
-            };
-            let mut pares = vec![
-                ("Arquivo".to_string(), caminho.display().to_string()),
-                (
-                    "Versão do esquema".into(),
-                    banco::versao_esquema(conn)?.to_string(),
-                ),
-                ("Transações".into(), contar("transacoes")?.to_string()),
-                ("Categorias".into(), contar("categorias")?.to_string()),
-                ("Regras".into(), contar("regras_categorizacao")?.to_string()),
-                ("Importações".into(), contar("importacoes")?.to_string()),
-            ];
-            for (chave, valor) in configuracoes::listar(conn)? {
-                pares.push((format!("Config.: {chave}"), valor));
-            }
+            let mut pares = vec![("Arquivo".to_string(), caminho.display().to_string())];
+            pares.extend(banco::resumo(conn)?);
             let largura = pares
                 .iter()
                 .map(|(r, _)| r.chars().count())

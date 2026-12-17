@@ -4,12 +4,27 @@
 //! consistente mesmo com ele aberto (diferente de copiar o arquivo com `cp`,
 //! que pode pegar uma escrita pela metade ou esquecer o arquivo `-wal`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use chrono::Local;
 
 use rusqlite::{Connection, MAIN_DB, OpenFlags, backup::NO_PROGRESS};
 
 use super::{criar_arquivo_privado, criar_pasta_privada, migracoes};
 use crate::erro::{Erro, Resultado};
+
+/// Caminho sugerido para um backup: a pasta `backups` ao lado do banco, com
+/// data e hora no nome (ex.: `backups/lampard-20261216-234200.db`).
+pub fn destino_backup(caminho_banco: &Path, prefixo: &str) -> PathBuf {
+    let pasta = caminho_banco
+        .parent()
+        .unwrap_or(Path::new("."))
+        .join("backups");
+    pasta.join(format!(
+        "{prefixo}-{}.db",
+        Local::now().format("%Y%m%d-%H%M%S")
+    ))
+}
 
 /// Copia o banco aberto em `conn` para `destino`.
 ///

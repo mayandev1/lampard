@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 
-pub use backup::{criar_backup, restaurar_backup, verificar_integridade};
+pub use backup::{criar_backup, destino_backup, restaurar_backup, verificar_integridade};
 pub use migracoes::{VERSAO_ATUAL, migrar, versao_esquema};
 
 use crate::erro::{Erro, Resultado};
@@ -86,6 +86,30 @@ pub fn abrir_em_memoria() -> Resultado<Connection> {
     configurar(&conn)?;
     migrar(&mut conn)?;
     Ok(conn)
+}
+
+/// Resumo do banco para exibição (`lampard banco info` e a TUI): versão do
+/// esquema, quantidade de registros por tabela e configurações gravadas.
+pub fn resumo(conn: &Connection) -> Resultado<Vec<(String, String)>> {
+    let contar = |tabela: &str| -> Resultado<String> {
+        let total: i64 =
+            conn.query_row(&format!("SELECT COUNT(*) FROM {tabela}"), [], |l| l.get(0))?;
+        Ok(total.to_string())
+    };
+    let mut pares = vec![
+        (
+            "Versão do esquema".to_string(),
+            versao_esquema(conn)?.to_string(),
+        ),
+        ("Transações".into(), contar("transacoes")?),
+        ("Categorias".into(), contar("categorias")?),
+        ("Regras".into(), contar("regras_categorizacao")?),
+        ("Importações".into(), contar("importacoes")?),
+    ];
+    for (chave, valor) in configuracoes::listar(conn)? {
+        pares.push((format!("Config.: {chave}"), valor));
+    }
+    Ok(pares)
 }
 
 fn configurar(conn: &Connection) -> Resultado<()> {

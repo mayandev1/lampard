@@ -3,6 +3,8 @@
 //! O cursor fica sempre no fim: digitar acrescenta e Backspace apaga o
 //! último caractere. Isso deixa ←/→ livres para outros usos nos formulários.
 
+use std::path::PathBuf;
+
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 /// Aplica a tecla ao texto. Devolve `true` se o texto mudou.
@@ -19,6 +21,18 @@ pub fn editar(texto: &mut String, tecla: &KeyEvent, maximo: usize) -> bool {
             true
         }
         _ => false,
+    }
+}
+
+/// Caminho digitado num campo: `~` e `~/…` apontam para a pasta pessoal,
+/// como no shell. Espaços nas pontas são ignorados.
+pub fn expandir_caminho(texto: &str) -> PathBuf {
+    let texto = texto.trim();
+    let pessoal = std::env::var_os("HOME").filter(|h| !h.is_empty());
+    match (texto, pessoal) {
+        ("~", Some(home)) => PathBuf::from(home),
+        (t, Some(home)) if t.starts_with("~/") => PathBuf::from(home).join(&t[2..]),
+        (t, _) => PathBuf::from(t),
     }
 }
 
@@ -53,5 +67,17 @@ mod testes {
         let mut vazio = String::new();
         assert!(!editar(&mut vazio, &tecla(KeyCode::Backspace), 10));
         assert_eq!(texto, "a");
+    }
+
+    #[test]
+    fn caminhos_com_til() {
+        if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+            assert_eq!(
+                expandir_caminho("~/x.pdf"),
+                PathBuf::from(&home).join("x.pdf")
+            );
+            assert_eq!(expandir_caminho(" ~ "), PathBuf::from(home));
+        }
+        assert_eq!(expandir_caminho("a/~/b"), PathBuf::from("a/~/b"));
     }
 }

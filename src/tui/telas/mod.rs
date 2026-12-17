@@ -1,7 +1,9 @@
 //! Desenho das telas. Funções puras: recebem o [`App`] e só leem.
 
 mod categorias;
+mod configuracoes;
 mod dashboard;
+mod importar;
 mod janelas;
 mod relatorios;
 mod transacoes;
@@ -13,7 +15,9 @@ use ratatui::widgets::{Block, Clear, Paragraph, Wrap};
 
 use super::app::{App, Aviso, Foco, ItemMenu};
 use super::categorias::{Modo as ModoCategorias, Painel};
+use super::configuracoes::Modo as ModoConfiguracoes;
 use super::estilo;
+use super::importar::Modo as ModoImportar;
 use super::relatorios::Modo as ModoRelatorios;
 use super::transacoes::Modo;
 
@@ -30,8 +34,11 @@ pub fn desenhar(frame: &mut Frame, app: &App) {
         return;
     }
 
-    let [corpo, rodape] =
-        Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
+    let [corpo, rodape] = Layout::vertical([
+        Constraint::Fill(1),
+        Constraint::Length(altura_rodape(app, area)),
+    ])
+    .areas(area);
     let [menu, conteudo] =
         Layout::horizontal([Constraint::Length(LARGURA_MENU), Constraint::Fill(1)]).areas(corpo);
 
@@ -41,13 +48,14 @@ pub fn desenhar(frame: &mut Frame, app: &App) {
         ItemMenu::Transacoes => transacoes::desenhar(frame, conteudo, app),
         ItemMenu::Categorias => categorias::desenhar(frame, conteudo, app),
         ItemMenu::Relatorios => relatorios::desenhar(frame, conteudo, app),
+        ItemMenu::Importar => importar::desenhar(frame, conteudo, app),
+        ItemMenu::Configuracoes => configuracoes::desenhar(frame, conteudo, app),
         ItemMenu::Sair => desenhar_texto(
             frame,
             conteudo,
             "Sair",
             vec![Line::from("Pressione Enter para sair do Lampard.")],
         ),
-        item => desenhar_em_construcao(frame, conteudo, item),
     }
     desenhar_rodape(frame, rodape, app);
     if app.ajuda_aberta {
@@ -80,13 +88,28 @@ fn desenhar_menu(frame: &mut Frame, area: Rect, app: &App) {
     frame.render_widget(Paragraph::new(linhas).block(bloco), area);
 }
 
+/// O rodapé tem 1 linha; 2 quando o aviso não cabe (ex.: um caminho longo).
+/// Avisos com caminho trazem o caminho no fim, para que um corte nunca
+/// esconda o restante da mensagem.
+fn altura_rodape(app: &App, area: Rect) -> u16 {
+    let texto = match &app.aviso {
+        Some(Aviso::Erro(t) | Aviso::Info(t)) => t,
+        None => return 1,
+    };
+    if Line::from(format!(" {texto}")).width() > area.width as usize {
+        2
+    } else {
+        1
+    }
+}
+
 fn desenhar_rodape(frame: &mut Frame, area: Rect, app: &App) {
     let linha = match &app.aviso {
         Some(Aviso::Erro(texto)) => Line::styled(format!(" {texto}"), estilo::ERRO),
         Some(Aviso::Info(texto)) => Line::styled(format!(" {texto}"), estilo::INFO),
         None => Line::styled(format!(" {}", atalhos(app).join(" · ")), estilo::SUAVE),
     };
-    frame.render_widget(linha, area);
+    frame.render_widget(Paragraph::new(linha).wrap(Wrap { trim: false }), area);
 }
 
 /// Atalhos do rodapé, conforme a tela e o foco.
@@ -173,14 +196,37 @@ fn atalhos(app: &App) -> Vec<&'static str> {
             }
         };
     }
+    if app.foco == Foco::Conteudo && app.item() == ItemMenu::Importar {
+        return match app.importar.modo {
+            ModoImportar::Normal => vec!["i importar arquivo", "Esc menu"],
+            ModoImportar::Arquivo => vec![
+                "digite o caminho",
+                "←→ sinal dos positivos",
+                "Enter ler",
+                "Esc cancelar",
+            ],
+            ModoImportar::Previa => vec![
+                "↑↓ rolar",
+                "d incluir duplicadas",
+                "Enter importar",
+                "Esc outro arquivo",
+            ],
+            ModoImportar::Confirmar => vec!["s importar", "n ou Esc voltar"],
+        };
+    }
+    if app.foco == Foco::Conteudo && app.item() == ItemMenu::Configuracoes {
+        return match app.configuracoes.modo {
+            ModoConfiguracoes::Normal => vec!["v verificar integridade", "b backup", "Esc menu"],
+            ModoConfiguracoes::Backup { .. } => {
+                vec!["digite o destino", "Enter criar", "Esc cancelar"]
+            }
+        };
+    }
     let mut lista = vec!["↑↓ menu", "1-7 ir"];
     match app.item() {
         ItemMenu::Dashboard => lista.push("←→ mês"),
-        ItemMenu::Transacoes | ItemMenu::Categorias | ItemMenu::Relatorios => {
-            lista.push("Enter abrir");
-        }
         ItemMenu::Sair => lista.push("Enter sair"),
-        _ => {}
+        _ => lista.push("Enter abrir"),
     }
     lista.extend(["? ajuda", "q sair"]);
     lista
@@ -194,25 +240,6 @@ fn desenhar_texto(frame: &mut Frame, area: Rect, titulo: &str, linhas: Vec<Line>
             .block(bloco)
             .wrap(Wrap { trim: false }),
         area,
-    );
-}
-
-/// Telas das próximas entregas: indica o comando equivalente da CLI.
-fn desenhar_em_construcao(frame: &mut Frame, area: Rect, item: ItemMenu) {
-    let comando = match item {
-        ItemMenu::Importar => "lampard importar ARQUIVO",
-        _ => "lampard banco info",
-    };
-    desenhar_texto(
-        frame,
-        area,
-        item.nome(),
-        vec![
-            Line::from("Esta tela chega numa próxima versão."),
-            Line::from(""),
-            Line::from("Enquanto isso, use a linha de comando:"),
-            Line::styled(format!("  {comando}"), estilo::TITULO),
-        ],
     );
 }
 
@@ -260,7 +287,24 @@ fn desenhar_ajuda(frame: &mut Frame, area: Rect, item: ItemMenu) {
                 ("e", "exportar em PDF, CSV ou JSON"),
             ],
         )),
-        _ => None,
+        ItemMenu::Importar => Some((
+            "Importar",
+            &[
+                ("i", "escolher o arquivo (CSV, XLSX ou XLS)"),
+                ("← →", "no formulário: sinal dos valores positivos"),
+                ("↑↓ PgUp PgDn", "rolar a prévia"),
+                ("d", "incluir ou ignorar as linhas duplicadas"),
+                ("Enter  s", "importar / confirmar"),
+            ],
+        )),
+        ItemMenu::Configuracoes => Some((
+            "Configurações",
+            &[
+                ("v", "verificar a integridade do banco"),
+                ("b", "criar um backup"),
+            ],
+        )),
+        ItemMenu::Sair => None,
     };
     let secoes: Vec<Secao> = std::iter::once(geral).chain(da_tela).collect();
     let mut linhas = Vec::new();
@@ -341,12 +385,15 @@ pub(crate) mod testes {
     }
 
     #[test]
-    fn telas_futuras_indicam_o_comando_da_cli() {
+    fn todas_as_telas_desenham_sem_aviso_de_construcao() {
         let mut app = app_com_dados();
+        for n in '1'..='7' {
+            app.tratar_tecla(tecla(KeyCode::Char(n)));
+            let tela = texto_da_tela(&app, 100, 30);
+            assert!(!tela.contains("próxima versão"), "tela {n}:\n{tela}");
+        }
         app.tratar_tecla(tecla(KeyCode::Char('2')));
         let tela = texto_da_tela(&app, 100, 30);
-        assert!(tela.contains("próxima versão"), "{tela}");
-        assert!(tela.contains("lampard importar ARQUIVO"));
         assert!(!tela.contains("←→ mês"), "atalho do dashboard fora dele");
     }
 
@@ -373,6 +420,25 @@ pub(crate) mod testes {
         let tela = texto_da_tela(&app, LARGURA_MINIMA, ALTURA_MINIMA);
         assert!(!tela.contains("Terminal muito pequeno"), "{tela}");
         assert!(tela.contains("Dashboard"));
+    }
+
+    #[test]
+    fn aviso_longo_quebra_em_duas_linhas() {
+        let mut app = app_com_dados();
+        let caminho = "/uma/pasta/bem/longa/".repeat(4);
+        app.aviso = Some(Aviso::Info(format!(
+            "Backup criado; ele tem dados pessoais, guarde-o com cuidado: {caminho}x.db"
+        )));
+        let tela = texto_da_tela(&app, 100, 30);
+        let linhas: Vec<&str> = tela.lines().collect();
+        let rodape = linhas[linhas.len() - 2..]
+            .iter()
+            .flat_map(|l| l.split_whitespace())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(rodape.contains("guarde-o com cuidado"), "{tela}");
+        assert!(rodape.ends_with("x.db"), "{tela}");
+        assert!(tela.contains("Dashboard"), "o resto da tela continua");
     }
 
     #[test]

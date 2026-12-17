@@ -76,8 +76,16 @@ pub fn formulario(frame: &mut Frame, area: Rect, titulo: &str, acao: &str, campo
     let interno = bloco.inner(caixa);
     frame.render_widget(bloco, caixa);
 
+    // Espaço para o valor, deixando uma coluna para o cursor.
+    let disponivel = (interno.width as usize).saturating_sub(largura_rotulo + 1);
     for (i, campo) in campos.iter().enumerate() {
         let y = interno.y + i as u16 * 3;
+        // No campo em edição, o fim do texto (onde se digita) fica visível.
+        let valor = if campo.editavel {
+            final_visivel(&campo.valor, disponivel)
+        } else {
+            campo.valor.clone()
+        };
         if y >= interno.bottom() {
             break;
         }
@@ -85,7 +93,7 @@ pub fn formulario(frame: &mut Frame, area: Rect, titulo: &str, acao: &str, campo
         frame.render_widget(
             Line::from(vec![
                 Span::styled(format!("{:<largura_rotulo$}", campo.rotulo), estilo::TITULO),
-                Span::raw(campo.valor.as_str()),
+                Span::raw(valor.as_str()),
             ]),
             linha,
         );
@@ -99,12 +107,25 @@ pub fn formulario(frame: &mut Frame, area: Rect, titulo: &str, acao: &str, campo
             );
         }
         if campo.editavel {
-            let largura_valor = Span::raw(campo.valor.as_str()).width() as u16;
+            let largura_valor = Span::raw(valor.as_str()).width() as u16;
             let x = (linha.x + largura_rotulo as u16 + largura_valor)
                 .min(linha.right().saturating_sub(1));
             frame.set_cursor_position(Position::new(x, y));
         }
     }
+}
+
+/// O texto inteiro, se couber em `maximo` caracteres; senão "…" e o fim.
+fn final_visivel(texto: &str, maximo: usize) -> String {
+    let total = texto.chars().count();
+    if total <= maximo {
+        return texto.to_string();
+    }
+    let fim: String = texto
+        .chars()
+        .skip(total - maximo.saturating_sub(1))
+        .collect();
+    format!("…{fim}")
 }
 
 /// Pergunta antes de uma ação que apaga ou altera muitos dados. Só `s`
@@ -129,4 +150,23 @@ pub fn confirmacao(frame: &mut Frame, area: Rect, titulo: &str, linhas: Vec<Line
             .wrap(Wrap { trim: true }),
         caixa,
     );
+}
+
+#[cfg(test)]
+mod testes {
+    use super::final_visivel;
+
+    #[test]
+    fn campo_longo_mostra_o_fim() {
+        assert_eq!(final_visivel("curto.csv", 20), "curto.csv");
+        assert_eq!(
+            final_visivel("/pasta/longa/extrato.csv", 12),
+            "…extrato.csv"
+        );
+        assert_eq!(
+            final_visivel("ação", 3),
+            "…ão",
+            "conta caracteres, não bytes"
+        );
+    }
 }
