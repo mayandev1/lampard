@@ -15,7 +15,7 @@ publish = false
 # Erros: tipos próprios com mensagens em português.
 thiserror = "2"
 # SQLite embutido (bundled) + API oficial de backup.
-rusqlite = { version = "0.43", features = ["bundled", "backup", "chrono"] }
+rusqlite = { version = "0.44", features = ["bundled", "backup", "chrono"] }
 # Dinheiro: decimal exato (nunca f32/f64). Serializa como texto no JSON.
 rust_decimal = { version = "1.43", features = ["serde"] }
 # Datas e horários; "clock" fornece a hora local para carimbar relatórios.
