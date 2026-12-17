@@ -2,43 +2,9 @@
 
 mod comum;
 
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
 
-use comum::{PastaTemporaria, extrato_exemplo};
-
-/// Executa o lampard com um banco isolado em `pasta`.
-fn lampard(pasta: &Path, args: &[&str]) -> Output {
-    lampard_com_entrada(pasta, args, "")
-}
-
-fn lampard_com_entrada(pasta: &Path, args: &[&str], entrada: &str) -> Output {
-    let mut processo = Command::new(env!("CARGO_BIN_EXE_lampard"))
-        .args(args)
-        .current_dir(pasta)
-        .env("LAMPARD_BANCO", pasta.join("lampard.db"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    processo
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(entrada.as_bytes())
-        .unwrap();
-    processo.wait_with_output().unwrap()
-}
-
-fn texto(saida: &Output) -> String {
-    String::from_utf8_lossy(&saida.stdout).into_owned()
-}
-
-fn erro(saida: &Output) -> String {
-    String::from_utf8_lossy(&saida.stderr).into_owned()
-}
+use comum::{PastaTemporaria, erro, extrato_exemplo, lampard, lampard_com_entrada, texto};
 
 fn importar_exemplo(pasta: &Path) {
     let extrato = extrato_exemplo();
