@@ -100,8 +100,8 @@ pub struct Comparacao {
 
 const SEM_CATEGORIA: &str = "Sem categoria";
 
-/// Calcula o resumo. `periodo` define quantos meses entram nas médias
-/// mensais; sem ele, conta-se do mês da transação mais antiga ao da mais recente.
+/// Calcula o resumo. As médias mensais contam do mês da transação mais antiga
+/// ao da mais recente, limitados ao `periodo`.
 pub fn resumir(transacoes: &[Transacao], periodo: Option<Periodo>, destaques: usize) -> Resumo {
     let (receitas, despesas): (Vec<&Transacao>, Vec<&Transacao>) = transacoes
         .iter()
@@ -174,8 +174,9 @@ pub fn por_categoria(transacoes: &[Transacao]) -> Vec<TotalCategoria> {
     totais
 }
 
-/// Evolução mês a mês. Meses sem movimento aparecem com zero, para que a
-/// série não tenha buracos. Com `periodo`, a série cobre o período inteiro.
+/// Evolução mês a mês, do primeiro ao último mês com dados dentro do
+/// `periodo`. Meses sem movimento no meio aparecem com zero, para que a série
+/// não tenha buracos.
 pub fn evolucao_mensal(transacoes: &[Transacao], periodo: Option<Periodo>) -> Vec<Mes> {
     let Some((inicio, fim)) = limites(transacoes, periodo) else {
         return Vec::new();
@@ -257,14 +258,17 @@ pub fn comparar(
     }
 }
 
+/// Intervalo coberto pelas médias e pela evolução: do mês da transação mais
+/// antiga ao da mais recente, dentro do `periodo`. Meses antes do primeiro
+/// dado ou depois do último (ainda não importados) não contam como zero.
+/// Sem transações, vale o período pedido.
 fn limites(transacoes: &[Transacao], periodo: Option<Periodo>) -> Option<(NaiveDate, NaiveDate)> {
-    match periodo {
-        Some(p) => Some((p.inicio, p.fim)),
-        None => {
-            let inicio = transacoes.iter().map(|t| t.data).min()?;
-            let fim = transacoes.iter().map(|t| t.data).max()?;
-            Some((inicio, fim))
-        }
+    let datas = transacoes.iter().map(|t| t.data);
+    let dados = datas.clone().min().zip(datas.max());
+    match (periodo, dados) {
+        (Some(p), Some((inicio, fim))) => Some((inicio.max(p.inicio), fim.min(p.fim))),
+        (Some(p), None) => Some((p.inicio, p.fim)),
+        (None, dados) => dados,
     }
 }
 
@@ -346,6 +350,13 @@ mod testes {
     }
 
     #[test]
+    fn media_mensal_do_ano_conta_so_meses_com_dados() {
+        let r = resumir(&exemplo(), Some(Periodo::ano(2026).unwrap()), 0);
+        assert_eq!(r.meses, 3, "outubro a dezembro, não 12");
+        assert_eq!(r.media_mensal_receitas, d("3933.33"));
+    }
+
+    #[test]
     fn resumo_vazio() {
         let r = resumir(&[], Some(Periodo::mes(2026, 12).unwrap()), 5);
         assert_eq!(r.saldo, Decimal::ZERO);
@@ -389,8 +400,16 @@ mod testes {
         assert_eq!(m[0].saldo, d("3549.70"));
         assert_eq!(m[2].saldo_acumulado, d("10249.80"));
 
+        // No ano, a série começa e termina nos meses com dados: janeiro a
+        // setembro sem nenhum lançamento não viram linhas zeradas.
         let ano = evolucao_mensal(&exemplo(), Some(Periodo::ano(2026).unwrap()));
-        assert_eq!(ano.len(), 12);
+        let meses: Vec<u32> = ano.iter().map(|m| m.mes).collect();
+        assert_eq!(meses, [10, 11, 12]);
+        assert_eq!(
+            evolucao_mensal(&[], Some(Periodo::ano(2026).unwrap())).len(),
+            12,
+            "sem dados, mostra o período pedido"
+        );
         assert!(evolucao_mensal(&[], None).is_empty());
     }
 

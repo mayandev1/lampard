@@ -8,6 +8,14 @@ versão for `0.x`, mudanças incompatíveis podem ocorrer entre versões menores
 
 ## [Não lançado]
 
+### Corrigido
+
+- Médias mensais e evolução mensal de um período longo (ex.: `--ano 2026`)
+  contam só do primeiro ao último mês com dados. Antes, quem começou a usar o
+  Lampard em outubro via a média dividida por 12 meses, quatro vezes menor que
+  a real, e nove meses zerados no relatório mensal. Meses vazios no meio do
+  intervalo continuam aparecendo.
+
 ## [0.1.1] - 2026-12-18
 
 ### Alterado
