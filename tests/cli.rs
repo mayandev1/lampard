@@ -467,3 +467,37 @@ fn erros_de_arquivo_dizem_qual_arquivo_e_o_que_fazer() {
         "erro: não foi possível criar saida.csv: é uma pasta, não um arquivo"
     );
 }
+
+#[test]
+fn comandos_de_leitura_nao_criam_banco() {
+    let tmp = PastaTemporaria::nova("cli-banco-inexistente");
+    let banco = tmp.caminho().join("lampard.db");
+
+    for args in [
+        &["relatorio"][..],
+        &["exportar", "--formato", "csv"],
+        &["importacoes"],
+        &["transacoes", "listar"],
+        &["categorias", "listar"],
+        &["banco", "info"],
+        &["backup", "criar"],
+    ] {
+        let saida = lampard(tmp.caminho(), args);
+        assert!(!saida.status.success(), "{args:?} deveria falhar");
+        let mensagem = erro(&saida);
+        assert!(mensagem.contains("não existe"), "{args:?}: {mensagem}");
+        assert!(
+            mensagem.contains("lampard importar"),
+            "{args:?}: {mensagem}"
+        );
+        assert!(!banco.exists(), "{args:?} criou o banco");
+    }
+
+    // Quem faz sentido num banco novo continua podendo criá-lo.
+    let saida = lampard(
+        tmp.caminho(),
+        &["categorias", "criar", "Pets", "--tipo", "despesa"],
+    );
+    assert!(saida.status.success(), "{}", erro(&saida));
+    assert!(banco.exists());
+}

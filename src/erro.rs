@@ -37,6 +37,15 @@ pub enum Erro {
     )]
     BancoInvalido { caminho: PathBuf },
 
+    /// Comando de consulta num banco que ainda não existe. Não criamos um
+    /// banco vazio: um caminho digitado errado pareceria "dados sumiram".
+    #[error(
+        "o banco {} não existe; confira o caminho (--banco ou LAMPARD_BANCO) \
+         ou comece importando um extrato com: lampard importar <arquivo>",
+        .caminho.display()
+    )]
+    BancoInexistente { caminho: PathBuf },
+
     #[error("falha ao aplicar a migração {versao} do banco: {origem}")]
     Migracao {
         versao: u32,

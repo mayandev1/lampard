@@ -32,6 +32,9 @@ pub fn executar(cli: Cli, saida: &mut dyn Write) -> Resultado<()> {
         Some(caminho) => caminho,
         None => banco::caminho_padrao()?,
     };
+    if !cli.comando.pode_criar_banco() && !caminho.try_exists()? {
+        return Err(Erro::BancoInexistente { caminho });
+    }
     let mut conn = banco::abrir(&caminho)?;
     let mut out = Saida(saida);
 

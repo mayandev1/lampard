@@ -51,6 +51,22 @@ pub enum Comando {
     Tui,
 }
 
+impl Comando {
+    /// Se o comando faz sentido num banco novo e, por isso, pode criá-lo.
+    /// Os demais só consultam ou alteram dados existentes: num banco que não
+    /// existe, falham em vez de criar um banco vazio.
+    pub fn pode_criar_banco(&self) -> bool {
+        matches!(
+            self,
+            Comando::Importar(_)
+                | Comando::Categorias(ComandoCategorias::Criar { .. })
+                | Comando::Regras(ComandoRegras::Criar { .. })
+                | Comando::Backup(ComandoBackup::Restaurar { .. })
+                | Comando::Tui
+        )
+    }
+}
+
 #[derive(Debug, Args)]
 pub struct ArgsImportar {
     /// Arquivo a importar.

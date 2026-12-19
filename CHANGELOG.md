@@ -8,6 +8,14 @@ versão for `0.x`, mudanças incompatíveis podem ocorrer entre versões menores
 
 ## [Não lançado]
 
+### Corrigido
+
+- Comandos de consulta (`relatorio`, `exportar`, listagens, `banco info`,
+  `backup criar` etc.) não criam mais um banco vazio quando o caminho não existe:
+  agora falham com uma mensagem clara. Antes, um `--banco` digitado errado
+  mostrava tudo zerado, como se os dados tivessem sumido. Só `importar`,
+  `categorias criar`, `regras criar`, `backup restaurar` e `tui` criam o banco.
+
 ## [0.1.0] - 2026-12-17
 
 Primeira versão.
