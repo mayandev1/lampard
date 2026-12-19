@@ -1,6 +1,6 @@
 [package]
 name = "lampard"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Relatórios financeiros locais e privados no terminal (CLI e TUI)"
 license = "MIT"

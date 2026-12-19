@@ -8,6 +8,14 @@ versão for `0.x`, mudanças incompatíveis podem ocorrer entre versões menores
 
 ## [Não lançado]
 
+## [0.1.1] - 2026-12-18
+
+### Alterado
+
+- Dependências atualizadas: `rusqlite` 0.44, `chrono` 0.4.46 e
+  `rust_xlsxwriter` 0.106.
+- CI usa `actions/checkout@v7`, compatível com repositórios SHA-256.
+
 ### Corrigido
 
 - Comandos de consulta (`relatorio`, `exportar`, listagens, `banco info`,
@@ -60,5 +68,6 @@ Primeira versão.
   Dependabot para atualizações.
 - Política de segurança e modelo de ameaças em [SECURITY.md](SECURITY.md).
 
-[Não lançado]: https://github.com/mayandev1/lampard/compare/v0.1.0...HEAD
+[Não lançado]: https://github.com/mayandev1/lampard/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/mayandev1/lampard/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mayandev1/lampard/releases/tag/v0.1.0
