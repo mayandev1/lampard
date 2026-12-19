@@ -4,13 +4,13 @@
 
 [![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/mayandev1/lampard/actions/workflows/ci.yml/badge.svg)](https://github.com/mayandev1/lampard/actions/workflows/ci.yml)
-![Versão: 0.1.1](https://img.shields.io/badge/vers%C3%A3o-0.1.1-green.svg)
+![Versão: 0.1.2](https://img.shields.io/badge/vers%C3%A3o-0.1.2-green.svg)
 
 🇺🇸 [Read in English](README.md)
 
 ---
 
-> **Versão 0.1.1** — versão de correções. Veja o que mudou no [CHANGELOG](CHANGELOG.md).
+> **Versão 0.1.2** — versão de correções. Veja o que mudou no [CHANGELOG](CHANGELOG.md).
 
 ## Sobre
 

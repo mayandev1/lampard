@@ -8,6 +8,8 @@ versão for `0.x`, mudanças incompatíveis podem ocorrer entre versões menores
 
 ## [Não lançado]
 
+## [0.1.2] - 2026-12-19
+
 ### Corrigido
 
 - Médias mensais e evolução mensal de um período longo (ex.: `--ano 2026`)
@@ -76,6 +78,7 @@ Primeira versão.
   Dependabot para atualizações.
 - Política de segurança e modelo de ameaças em [SECURITY.md](SECURITY.md).
 
-[Não lançado]: https://github.com/mayandev1/lampard/compare/v0.1.1...HEAD
+[Não lançado]: https://github.com/mayandev1/lampard/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/mayandev1/lampard/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/mayandev1/lampard/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/mayandev1/lampard/releases/tag/v0.1.0
